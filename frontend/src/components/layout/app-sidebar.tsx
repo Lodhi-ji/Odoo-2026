@@ -42,7 +42,7 @@ const NAV_LINKS: NavLink[] = [
     href: "/requests",
     label: "Requests",
     icon: Inbox,
-    roles: ALL_ROLES,
+    roles: ["ADMIN", "ASSET_MANAGER", "DEPARTMENT_HEAD"], // EMPLOYEE uses Return Requests instead
     badge: (
       <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#f59e0b] font-[family-name:var(--font-inter)] text-[10px] font-bold text-white">
         7
@@ -65,7 +65,7 @@ const NAV_LINKS: NavLink[] = [
     href: "/allocations",
     label: "Allocations",
     icon: ArrowLeftRight,
-    roles: ALL_ROLES,
+    roles: ["ADMIN", "ASSET_MANAGER", "DEPARTMENT_HEAD"], // EMPLOYEE does not manage allocations
   },
   {
     href: "/bookings",
@@ -161,6 +161,10 @@ export function AppSidebar() {
           const Icon = link.icon;
           const active =
             pathname === link.href || pathname.startsWith(link.href + "/");
+          const label = user?.role === "EMPLOYEE" && (link.label === "Assets" || link.label === "Requests" || link.label === "Bookings")
+            ? `My ${link.label}`
+            : link.label;
+
           return (
             <Link
               key={link.href}
@@ -179,7 +183,7 @@ export function AppSidebar() {
                     active ? "text-[#4DE3B1]" : "opacity-70"
                   )}
                 />
-                {link.label}
+                {label}
               </div>
               {link.badge && (
                 <div className="ml-auto flex items-center">

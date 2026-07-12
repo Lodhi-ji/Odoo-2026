@@ -33,8 +33,16 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { mockAssets, mockKpis } from "@/lib/mock-data";
+import { useAuth } from "@/lib/auth";
 
 export default function AssetsPage() {
+  const { user } = useAuth();
+  const isEmployee = user?.role === "EMPLOYEE";
+
+  const displayedAssets = isEmployee 
+    ? mockAssets.filter(a => a.holder === user.name)
+    : mockAssets;
+
   const stats = [
     { label: "Total Assets", value: mockKpis.available + mockKpis.allocated + mockKpis.maintenanceToday },
     { label: "Available", value: mockKpis.available },
@@ -137,18 +145,23 @@ export default function AssetsPage() {
         </Sheet>
       </div>
 
-      <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {stats.map((stat, i) => (
-          <div key={i} className="flex flex-col justify-center rounded-[14px] border border-[#10201E]/10 bg-white p-4 shadow-none">
-            <p className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.08em] text-[#667572]">
-              {stat.label}
-            </p>
-            <p className="mt-1.5 font-[family-name:var(--font-inter)] text-[28px] font-semibold tracking-tight text-[#10201E] leading-none">
-              {stat.value}
-            </p>
-          </div>
-        ))}
-      </div>
+      {!isEmployee && (
+        <div className="mt-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          {stats.map((stat) => (
+            <div
+              key={stat.label}
+              className="flex flex-col justify-center gap-1 rounded-2xl border border-[#10201E]/10 bg-white p-5 shadow-[0_2px_10px_rgba(0,0,0,0.02)]"
+            >
+              <span className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.08em] text-[#667572]">
+                {stat.label}
+              </span>
+              <span className="font-[family-name:var(--font-inter)] text-[32px] font-semibold tracking-tight text-[#10201E]">
+                {stat.value}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="mt-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between w-full">
         <div className="relative flex-1 max-w-[400px]">
@@ -181,8 +194,8 @@ export default function AssetsPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {mockAssets.length > 0 ? (
-              mockAssets.map((a) => (
+            {displayedAssets.length > 0 ? (
+              displayedAssets.map((a) => (
                 <TableRow key={a.id} className="h-16 border-b border-[#10201E]/5 hover:bg-[#f4f7f6]/30 transition-colors">
                   <TableCell className="font-[family-name:var(--font-inter)]">
                     <div className="flex flex-col">

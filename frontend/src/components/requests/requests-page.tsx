@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useAuth } from "@/lib/auth";
 import { Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -29,55 +30,65 @@ const INITIAL_MOCK_REQUESTS = [
     type: "MAINTENANCE", 
     asset: "Dell Monitor 27\"", 
     assetId: "AF-0002",
-    requestedBy: "Raj Patel", 
-    department: "Operations", 
-    submittedOn: "12 Jul 2026", 
-    submittedTime: "10:18 AM",
-    priority: "HIGH", 
-    status: "PENDING" 
-  },
-  { 
-    id: "REQ-1039", 
-    type: "TRANSFER", 
-    asset: "MacBook Pro 16\"", 
-    assetId: "AF-0089",
-    requestedBy: "Aman Verma", 
+    requestedBy: "Mohan Manager", 
     department: "Engineering", 
     submittedOn: "11 Jul 2026", 
-    submittedTime: "04:36 PM",
+    submittedTime: "04:15 PM",
+    priority: "HIGH", 
+    status: "IN PROGRESS" 
+  },
+  { 
+    id: "REQ-1040", 
+    type: "ALLOCATION", 
+    asset: "Herman Miller Chair", 
+    assetId: "AF-0220",
+    requestedBy: "Raj Patel", 
+    department: "Operations", 
+    submittedOn: "10 Jul 2026", 
+    submittedTime: "09:00 AM",
     priority: "NORMAL", 
     status: "APPROVED" 
   },
   { 
-    id: "REQ-1038", 
-    type: "ALLOCATION", 
-    asset: "Ergonomic Chair", 
-    assetId: "AF-0199",
-    requestedBy: "Sanya Mir", 
-    department: "Design", 
-    submittedOn: "10 Jul 2026", 
-    submittedTime: "09:15 AM",
+    id: "REQ-1039", 
+    type: "BOOKING", 
+    asset: "Conference Room B2", 
+    assetId: "AF-0004",
+    requestedBy: "Diya Head", 
+    department: "Operations", 
+    submittedOn: "09 Jul 2026", 
+    submittedTime: "02:30 PM",
     priority: "NORMAL", 
     status: "REJECTED" 
   },
   { 
-    id: "REQ-1037", 
-    type: "BOOKING", 
-    asset: "Conference Room B2", 
-    assetId: "RES-002",
-    requestedBy: "Arjun Kumar", 
-    department: "Sales", 
-    submittedOn: "10 Jul 2026", 
-    submittedTime: "08:45 AM",
-    priority: "NORMAL", 
-    status: "PENDING" 
+    id: "REQ-1038", 
+    type: "TRANSFER", 
+    asset: "Projector 4K", 
+    assetId: "AF-0301",
+    requestedBy: "Priya Shah", 
+    department: "Engineering", 
+    submittedOn: "08 Jul 2026", 
+    submittedTime: "10:15 AM",
+    priority: "LOW", 
+    status: "COMPLETED" 
   }
 ];
 
 // ─── COMPONENT ─────────────────────────────────────────────────────────────
 
 export function RequestsPageClient() {
+  const { user } = useAuth();
   const [requests, setRequests] = useState(INITIAL_MOCK_REQUESTS);
+  
+  useEffect(() => {
+    if (user?.role === "EMPLOYEE") {
+      setRequests(INITIAL_MOCK_REQUESTS.filter(r => r.requestedBy === user.name));
+    } else {
+      setRequests(INITIAL_MOCK_REQUESTS);
+    }
+  }, [user]);
+
   const [activeTab, setActiveTab] = useState("ALL");
   const [activeStatus, setActiveStatus] = useState("PENDING");
   const [searchQuery, setSearchQuery] = useState("");

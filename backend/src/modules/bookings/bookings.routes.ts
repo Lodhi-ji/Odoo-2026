@@ -1,11 +1,14 @@
 import { Router } from "express";
 import { stubHandler } from "../../shared/utils/stub.js";
+import { bookingsController } from "./bookings.controller.js";
 
 export const bookingsRouter = Router();
 
 bookingsRouter.get("/health", (_req, res) => {
   res.json({ module: "bookings", status: "skeleton" });
 });
+
+bookingsRouter.get("/availability", bookingsController.availability);
 
 bookingsRouter.get(
   "/",
@@ -21,14 +24,7 @@ bookingsRouter.get(
   }),
 );
 
-bookingsRouter.post(
-  "/",
-  stubHandler("POST", "/api/bookings", {
-    body: { assetId: "string", startAt: "ISO", endAt: "ISO", notes: "string?" },
-    errors: { 409: "overlap — include conflicting booking range" },
-    rules: ["app pre-check + DB exclusion constraint", "adjacent OK"],
-  }),
-);
+bookingsRouter.post("/", bookingsController.create);
 
 bookingsRouter.patch(
   "/:id/cancel",

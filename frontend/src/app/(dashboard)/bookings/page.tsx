@@ -1,349 +1,490 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
-
-/* eslint-disable react/no-unescaped-entities */
-
 "use client";
 
-import { Search, MoreHorizontal, ChevronLeft, ChevronRight, Calendar, Plus } from "lucide-react";
+import { useState } from "react";
+import { format, startOfDay, addDays } from "date-fns";
+import { Search, Calendar as CalendarIcon, CalendarDays } from "lucide-react";
+import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
-import { StatusBadge } from "@/components/status-badge";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
-import { mockBookings, mockKpis, mockAssets } from "@/lib/mock-data";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { mockAssets } from "@/lib/mock-data";
+import { toast } from "sonner";
+import { useAuth } from "@/lib/auth";
 
-// Helper to parse "Today 09:00" to 9.0
-function parseTimeStr(timeStr: string) {
-  const match = timeStr.match(/(\d{2}):(\d{2})/);
-  if (!match) return 8; // default fallback
-  return parseInt(match[1]) + parseInt(match[2]) / 60;
-}
-
-function calculateDuration(startStr: string, endStr: string) {
-  const s = parseTimeStr(startStr);
-  const e = parseTimeStr(endStr);
-  const diff = e - s;
-  if (diff <= 0) return "0m";
-  const hours = Math.floor(diff);
-  const mins = Math.round((diff - hours) * 60);
-  return `${hours > 0 ? hours + 'h ' : ''}${mins > 0 ? mins + 'm' : ''}`.trim();
-}
+type Resource = typeof mockAssets[0];
 
 export default function BookingsPage() {
-  const stats = [
-    { label: "Available Resources", value: 8 },
-    { label: "Active Bookings", value: mockKpis.activeBookings },
-    { label: "Bookings Today", value: 3 },
-    { label: "Upcoming Bookings", value: mockBookings.length },
-  ];
+  const { user } = useAuth();
+  
+  // Search & Filter state
+  const [searchQuery, setSearchQuery] = useState("");
+  const [category, setCategory] = useState("ALL");
+  const [selectedDate, setSelectedDate] = useState<Date>(new Date(2026, 2, 23)); // 23 Mar 2026
+  
+  // Selected Resource
+  const [selectedResource, setSelectedResource] = useState<Resource | null>(null);
+  
+  // 24-Hour bookings state for the selected day
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [bookings, setBookings] = useState<any[]>([]);
+  
+  // Booking Selection state (From & To Time)
+  const [fromTime, setFromTime] = useState("10:00");
+  const [toTime, setToTime] = useState("12:00");
+  
+  // Status check states
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [conflict, setConflict] = useState<any>(null);
+  const [verifiedRange, setVerifiedRange] = useState<{ startAt: Date; endAt: Date } | null>(null);
+  const [success, setSuccess] = useState(false);
 
-  const timelineStartHour = 8;
-  const timelineEndHour = 17;
-  const timelineDuration = timelineEndHour - timelineStartHour;
+  // Filter Bookable Resources
+  const availableResources = mockAssets.filter(a => a.bookable && a.status === "AVAILABLE");
+  
+  const filteredResources = availableResources.filter(r => {
+    const matchesSearch = r.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
+                          r.tag.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                          r.location.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesCategory = category === "ALL" || r.category === category;
+    return matchesSearch && matchesCategory;
+  });
 
-  const hoursGrid = Array.from({ length: timelineDuration + 1 }, (_, i) => timelineStartHour + i);
+  const categories = ["ALL", ...Array.from(new Set(availableResources.map(r => r.category)))];
 
-  // Derive "Today" style mock data logic
-  const nowTime = 10.5; // Example current time 10:30 AM
-  const currentPos = ((nowTime - timelineStartHour) / timelineDuration) * 100;
+  const fetchAvailability = async (resource: Resource, date: Date) => {
+    try {
+      const start = startOfDay(date);
+      const fromStr = start.toISOString();
+      const toStr = addDays(start, 1).toISOString();
+      const res = await fetch(`http://localhost:5001/api/bookings/availability?resourceId=${resource.tag}&from=${fromStr}&to=${toStr}`);
+      if (res.ok) {
+        const data = await res.json();
+        setBookings(data);
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error("Failed to fetch availability");
+    }
+  };
+
+  const handleSearch = () => {
+    setSelectedResource(null);
+    setConflict(null);
+    setVerifiedRange(null);
+    setSuccess(false);
+  };
+
+  const handleSelectResource = (resource: Resource) => {
+    setSelectedResource(resource);
+    fetchAvailability(resource, selectedDate);
+    setConflict(null);
+    setSuccess(false);
+    setVerifiedRange(null);
+  };
+
+  const parseTime = (date: Date, timeStr: string) => {
+    const [hours, mins] = timeStr.split(":").map(Number);
+    const d = new Date(date);
+    d.setHours(hours, mins, 0, 0);
+    return d;
+  };
+
+  // Perform pre-check validation on backend
+  const handleCheckRange = async () => {
+    if (!selectedResource) return;
+    setConflict(null);
+    setSuccess(false);
+    setVerifiedRange(null);
+    
+    const startAt = parseTime(selectedDate, fromTime);
+    const endAt = parseTime(selectedDate, toTime);
+
+    if (startAt >= endAt) {
+      toast.error("To Time must be after From Time");
+      return;
+    }
+
+    try {
+      const fromStr = startAt.toISOString();
+      const toStr = endAt.toISOString();
+      const res = await fetch(`http://localhost:5001/api/bookings/availability?resourceId=${selectedResource.tag}&from=${fromStr}&to=${toStr}`);
+      if (res.ok) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const overlapping: any[] = await res.json();
+        if (overlapping.length > 0) {
+          setConflict(overlapping[0]);
+        } else {
+          setVerifiedRange({ startAt, endAt });
+        }
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error("Failed to check availability");
+    }
+  };
+
+  // Commit booking creation
+  const handleConfirmBooking = async () => {
+    if (!selectedResource || !verifiedRange) return;
+    
+    try {
+      const res = await fetch("http://localhost:5001/api/bookings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          resourceId: selectedResource.tag,
+          startAt: verifiedRange.startAt.toISOString(),
+          endAt: verifiedRange.endAt.toISOString()
+        })
+      });
+
+      if (res.status === 409) {
+        const data = await res.json();
+        setConflict(data.conflict);
+        setVerifiedRange(null);
+        toast.error("Conflict detected. The slot was booked in the meantime.");
+      } else if (res.ok) {
+        setSuccess(true);
+        setVerifiedRange(null);
+        fetchAvailability(selectedResource, selectedDate);
+      } else {
+        toast.error("An error occurred while booking");
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error("Failed to connect to server");
+    }
+  };
+
+  // Now indicator
+  const now = new Date();
+  const showNow = now.getFullYear() === selectedDate.getFullYear() &&
+                  now.getMonth() === selectedDate.getMonth() &&
+                  now.getDate() === selectedDate.getDate();
+  const nowPct = showNow ? ((now.getHours() * 60 + now.getMinutes()) / 1440 * 100) : 0;
+
+  // Selected range positioning for timeline preview
+  const [sh, sm] = fromTime.split(':').map(Number);
+  const [eh, em] = toTime.split(':').map(Number);
+  const startMin = sh * 60 + sm;
+  const endMin = eh * 60 + em;
+  const selLeft = (startMin / 1440) * 100;
+  const selWidth = ((endMin - startMin) / 1440) * 100;
+
+  const inter = "font-[family-name:var(--font-inter)]";
 
   return (
-    <div className="flex w-full flex-col pb-10">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className={`flex flex-col gap-6 pb-10 ${inter} text-[#10201E]`}>
+      {/* PAGE HEADER with My Bookings action button */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <PageHeader
           title="Bookings"
-          description="Reserve shared resources, visualize availability, and prevent scheduling conflicts."
+          description="Find available resources, explore their schedules, and reserve the time you need."
         />
-
-        <Sheet>
-          <SheetTrigger render={<Button className="flex h-10 shrink-0 items-center gap-2 bg-[#061614] px-4 font-[family-name:var(--font-inter)] text-[13px] font-semibold text-white hover:bg-[#061614]/90" />}>
-            <Plus className="size-4" /> Book Resource
-          </SheetTrigger>
-          <SheetContent className="flex flex-col sm:max-w-md w-full gap-0 p-0 border-l border-[#10201E]/10" side="right">
-            <SheetHeader className="px-6 py-5 border-b border-[#10201E]/10 text-left">
-              <SheetTitle className="font-[family-name:var(--font-inter)] text-xl font-semibold text-[#10201E]">Book Resource</SheetTitle>
-              <SheetDescription className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">
-                Schedule a reservation for a room, vehicle, or equipment.
-              </SheetDescription>
-            </SheetHeader>
-            
-            <div className="flex-1 overflow-y-auto px-6 py-6">
-              <div className="flex flex-col gap-6">
-                
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="resource" className="font-[family-name:var(--font-inter)] text-[13px]">Resource *</Label>
-                  <div className="relative">
-                    <Input id="resource" placeholder="Conference Room B2" className="font-[family-name:var(--font-inter)] h-10 bg-white pr-10" />
-                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-[#667572]">▼</span>
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="book_date" className="font-[family-name:var(--font-inter)] text-[13px]">Date *</Label>
-                  <Input id="book_date" placeholder="12 Jul 2026" className="font-[family-name:var(--font-inter)] h-10 bg-white" />
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="start_time" className="font-[family-name:var(--font-inter)] text-[13px]">Start Time *</Label>
-                    <Input id="start_time" placeholder="09:00" className="font-[family-name:var(--font-inter)] h-10 bg-white" />
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="end_time" className="font-[family-name:var(--font-inter)] text-[13px]">End Time *</Label>
-                    <Input id="end_time" placeholder="10:30" className="font-[family-name:var(--font-inter)] h-10 bg-white" />
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="purpose" className="font-[family-name:var(--font-inter)] text-[13px]">Purpose</Label>
-                  <Input id="purpose" placeholder="Team planning meeting" className="font-[family-name:var(--font-inter)] h-10 bg-white" />
-                </div>
-
-              </div>
-            </div>
-
-            <SheetFooter className="border-t border-[#10201E]/10 px-6 py-4 flex flex-row items-center justify-end gap-3 sm:flex-row sm:space-x-0">
-              <Button variant="outline" className="h-10 px-5 font-[family-name:var(--font-inter)] text-[13px] font-semibold border-[#10201E]/10 text-[#10201E]">
-                Cancel
-              </Button>
-              <Button className="h-10 px-5 bg-[#061614] hover:bg-[#061614]/90 text-white font-[family-name:var(--font-inter)] text-[13px] font-semibold">
-                Confirm Booking
-              </Button>
-            </SheetFooter>
-          </SheetContent>
-        </Sheet>
-      </div>
-
-      <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {stats.map((stat, i) => (
-          <div key={i} className="flex flex-col justify-center rounded-[14px] border border-[#10201E]/10 bg-white p-4 shadow-none">
-            <p className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.08em] text-[#667572]">
-              {stat.label}
-            </p>
-            <p className="mt-1.5 font-[family-name:var(--font-inter)] text-[28px] font-semibold tracking-tight text-[#10201E] leading-none">
-              {stat.value}
-            </p>
-          </div>
-        ))}
-      </div>
-
-      {/* RESOURCE SCHEDULE WORKSPACE */}
-      <div className="mt-12 flex flex-col">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-8">
-          <div>
-            <h2 className="font-[family-name:var(--font-inter)] text-lg font-semibold text-[#10201E]">Resource Schedule</h2>
-            <p className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">Explore availability and book shared resources without overlapping reservations.</p>
-          </div>
-          
-          <div className="flex items-center gap-3">
-            <Button variant="outline" className="h-10 shrink-0 gap-2 border-[#10201E]/10 bg-white font-[family-name:var(--font-inter)] text-[#10201E]">
-              Conference Room B2 <span className="text-[10px]">▼</span>
+        <div className="shrink-0 mt-1">
+          <Link href="/bookings/my">
+            <Button className={`flex h-10 items-center gap-2 bg-[#061614] px-4 ${inter} text-[13px] font-semibold text-white hover:bg-[#061614]/90`}>
+              <CalendarDays className="size-4" />
+              My Bookings
             </Button>
-            <div className="flex items-center gap-1 rounded-md border border-[#10201E]/10 bg-white p-1">
-              <Button variant="ghost" size="icon" className="size-7 rounded-sm text-[#667572] hover:text-[#10201E]">
-                <ChevronLeft className="size-4" />
-              </Button>
-              <span className="px-2 font-[family-name:var(--font-inter)] text-[13px] font-medium text-[#10201E]">Today</span>
-              <Button variant="ghost" size="icon" className="size-7 rounded-sm text-[#667572] hover:text-[#10201E]">
-                <ChevronRight className="size-4" />
-              </Button>
-            </div>
-            <Button variant="outline" className="h-10 shrink-0 gap-2 border-[#10201E]/10 bg-white font-[family-name:var(--font-inter)] text-[#10201E]">
-              12 Jul 2026 <Calendar className="size-4 opacity-50" />
-            </Button>
-          </div>
-        </div>
-
-        {/* INTERACTIVE TIMELINE */}
-        <div className="w-full overflow-x-auto pb-6">
-          <div className="min-w-[800px] w-full pt-4">
-            
-            {/* Hour Labels */}
-            <div className="relative h-6 w-full mb-2">
-              {hoursGrid.map((h, i) => {
-                const pos = (i / timelineDuration) * 100;
-                return (
-                  <div key={h} className="absolute -translate-x-1/2 font-[family-name:var(--font-jakarta)] text-[11px] font-medium text-[#667572]" style={{ left: `${pos}%` }}>
-                    {h.toString().padStart(2, '0')}:00
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Timeline Track Container */}
-            <div className="relative h-28 w-full border-y border-[#10201E]/10 bg-[#f4f7f6]/30 cursor-pointer hover:bg-[#f4f7f6]/60 transition-colors">
-              
-              {/* Vertical Guide Lines */}
-              {hoursGrid.map((h, i) => {
-                const pos = (i / timelineDuration) * 100;
-                return (
-                  <div key={`line-${h}`} className="absolute top-0 bottom-0 border-l border-[#10201E]/5" style={{ left: `${pos}%` }} />
-                );
-              })}
-
-              {/* Current Time Indicator */}
-              <div 
-                className="absolute top-[-10px] bottom-0 z-10 w-px bg-[#0B302A]"
-                style={{ left: `${currentPos}%` }}
-              >
-                <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 size-2 rounded-full bg-[#0B302A] ring-2 ring-white" />
-                <div className="absolute -top-6 left-1/2 -translate-x-1/2 font-[family-name:var(--font-jakarta)] text-[10px] font-bold text-[#0B302A]">NOW</div>
-              </div>
-
-              {/* Booking Blocks */}
-              <div className="absolute inset-0 pt-4 pb-4">
-                {mockBookings.map((b, i) => {
-                  const s = parseTimeStr(b.start);
-                  const e = parseTimeStr(b.end);
-                  const sClamp = Math.max(timelineStartHour, Math.min(s, timelineEndHour));
-                  const eClamp = Math.max(timelineStartHour, Math.min(e, timelineEndHour));
-                  
-                  if (eClamp <= timelineStartHour || sClamp >= timelineEndHour) return null;
-
-                  const left = ((sClamp - timelineStartHour) / timelineDuration) * 100;
-                  const width = ((eClamp - sClamp) / timelineDuration) * 100;
-
-                  return (
-                    <div 
-                      key={i}
-                      className="absolute top-3 h-[72px] rounded-xl border border-[#0B302A]/20 bg-[#eef3f1] p-2.5 shadow-sm hover:border-[#0B302A]/40 hover:shadow-md transition-all cursor-pointer z-20"
-                      style={{ left: `${left}%`, width: `${width}%` }}
-                    >
-                      <div className="flex h-full flex-col overflow-hidden whitespace-nowrap">
-                        <span className="font-[family-name:var(--font-inter)] text-[13px] font-semibold text-[#10201E] truncate">
-                          {b.by}
-                        </span>
-                        <span className="mt-0.5 font-[family-name:var(--font-inter)] text-[11px] text-[#667572] truncate">
-                          {b.start.replace('Today ', '')} – {b.end}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-            </div>
-          </div>
-        </div>
-
-        {/* Legend & Utilization */}
-        <div className="flex items-center justify-between mt-2">
-          <div className="flex items-center gap-6">
-            <div className="flex items-center gap-2">
-              <div className="size-2.5 rounded-full bg-[#10201E]/10" />
-              <span className="font-[family-name:var(--font-jakarta)] text-[11px] uppercase tracking-wide text-[#667572]">Available</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="size-2.5 rounded-sm bg-[#0B302A]/20" />
-              <span className="font-[family-name:var(--font-jakarta)] text-[11px] uppercase tracking-wide text-[#667572]">Booked</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="w-px h-3 bg-[#0B302A]" />
-              <span className="font-[family-name:var(--font-jakarta)] text-[11px] uppercase tracking-wide text-[#0B302A] font-semibold">Current Time</span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <span className="font-[family-name:var(--font-jakarta)] text-[11px] uppercase tracking-wide text-[#667572]">Today's Utilization</span>
-            <div className="h-1.5 w-32 overflow-hidden rounded-full bg-[#10201E]/10">
-              <div className="h-full bg-[#0B302A]" style={{ width: '35%' }} />
-            </div>
-            <span className="font-[family-name:var(--font-inter)] text-[12px] font-medium text-[#10201E]">35%</span>
-          </div>
+          </Link>
         </div>
       </div>
 
-      {/* UPCOMING BOOKINGS */}
-      <div className="mt-16 flex flex-col">
-        <div className="mb-6 flex flex-col gap-1">
-          <h2 className="font-[family-name:var(--font-inter)] text-lg font-semibold text-[#10201E]">Upcoming Bookings</h2>
-          <p className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">View and manage scheduled resource reservations.</p>
+      {/* FIND A RESOURCE */}
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1">
+          <h2 className={`text-[18px] font-bold text-[#10201E] ${inter}`}>Find a Resource</h2>
+          <p className={`text-[13px] text-[#667572] ${inter}`}>Search available resources and check their schedule before booking.</p>
         </div>
 
-        <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between w-full">
-          <div className="relative flex-1 max-w-[400px]">
+        {/* SEARCH & FILTERS TOOLBAR */}
+        <div className="flex flex-col lg:flex-row gap-4 items-stretch bg-white p-4 rounded-xl border border-[#DDE3E1] shadow-sm">
+          <div className="relative flex-1 min-w-[320px] lg:min-w-[420px]">
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#667572]" />
-            <Input placeholder="Search bookings..." className="h-11 w-full border-[#10201E]/10 bg-white pl-9 font-[family-name:var(--font-inter)] text-[14px]" />
+            <Input 
+              placeholder="Search by resource name, asset tag, or location..." 
+              className={`pl-9 h-11 bg-white border border-[#DDE3E1] rounded-lg text-[#10201E] placeholder:text-[#667572]/70 text-[13px] ${inter}`}
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+            />
           </div>
-          <div className="flex items-center gap-2 overflow-x-auto">
-            <Button variant="outline" className="h-11 shrink-0 gap-2 border-[#10201E]/10 bg-white font-[family-name:var(--font-inter)] text-[#10201E]">
-              Resource Type <span className="text-[10px]">▼</span>
-            </Button>
-            <Button variant="outline" className="h-11 shrink-0 gap-2 border-[#10201E]/10 bg-white font-[family-name:var(--font-inter)] text-[#10201E]">
-              Status <span className="text-[10px]">▼</span>
-            </Button>
-            <Button variant="outline" className="h-11 shrink-0 gap-2 border-[#10201E]/10 bg-white font-[family-name:var(--font-inter)] text-[#10201E]">
-              Date <span className="text-[10px]">▼</span>
-            </Button>
+          <div className="w-full lg:w-[220px]">
+            <Select value={category} onValueChange={(val) => setCategory(val || "ALL")}>
+              <SelectTrigger className={`h-11 bg-white border border-[#DDE3E1] rounded-lg text-[#10201E] text-[13px] ${inter}`}>
+                <SelectValue placeholder="All Categories" />
+              </SelectTrigger>
+              <SelectContent className={`${inter} text-[13px]`}>
+                {categories.map(c => <SelectItem key={c} value={c}>{c === "ALL" ? "All Categories" : c}</SelectItem>)}
+              </SelectContent>
+            </Select>
           </div>
+          <div className="w-full lg:w-[230px] relative">
+            <CalendarIcon className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#667572]" />
+            <Input 
+              type="date" 
+              value={format(selectedDate, 'yyyy-MM-dd')} 
+              onChange={e => {
+                const d = new Date(e.target.value);
+                setSelectedDate(d);
+                setSelectedResource(null);
+                setConflict(null);
+                setVerifiedRange(null);
+                setSuccess(false);
+              }} 
+              className={`pl-9 h-11 bg-white border border-[#DDE3E1] rounded-lg text-[#10201E] text-[13px] ${inter}`}
+            />
+          </div>
+          <Button onClick={handleSearch} className={`h-11 w-full lg:w-[220px] bg-[#061614] hover:bg-[#061614]/90 text-white rounded-lg text-[13px] font-bold ${inter}`}>
+            Search Resources
+          </Button>
         </div>
-
-        <div className="w-full overflow-hidden rounded-2xl border border-[#10201E]/10 bg-white shadow-none">
-          <Table className="w-full">
-            <TableHeader>
-              <TableRow className="h-12 border-b border-[#10201E]/5 bg-[#f4f7f6]/50 hover:bg-transparent">
-                <TableHead className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#667572]">Resource</TableHead>
-                <TableHead className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#667572]">Booked By</TableHead>
-                <TableHead className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#667572]">Date</TableHead>
-                <TableHead className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#667572]">Time</TableHead>
-                <TableHead className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#667572]">Duration</TableHead>
-                <TableHead className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#667572]">Status</TableHead>
-                <TableHead className="text-right font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#667572]">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {mockBookings.map((b, i) => (
-                <TableRow key={i} className="h-16 border-b border-[#10201E]/5 hover:bg-[#f4f7f6]/30 transition-colors">
-                  <TableCell className="font-[family-name:var(--font-inter)] text-[14px] font-medium text-[#10201E]">{b.resource}</TableCell>
-                  <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#10201E]">{b.by}</TableCell>
-                  <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">12 Jul 2026</TableCell>
-                  <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">{b.start.replace('Today ', '')}–{b.end}</TableCell>
-                  <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">{calculateDuration(b.start, b.end)}</TableCell>
-                  <TableCell>
-                    <StatusBadge value={b.status} />
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="size-8 text-[#667572]" />}>
-                        <span className="sr-only">Open menu</span>
-                        <MoreHorizontal className="size-4" />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="font-[family-name:var(--font-inter)]">
-                        <DropdownMenuItem>View Booking</DropdownMenuItem>
-                        <DropdownMenuItem className="text-red-600">Cancel Booking</DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-
       </div>
+
+      {/* RESOURCE GRID */}
+      {!selectedResource && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filteredResources.map(r => (
+            <div 
+              key={r.id} 
+              className="flex flex-col rounded-xl border border-[#DDE3E1] bg-white p-4 shadow-sm transition-all hover:border-[#0f766e]/30 cursor-pointer"
+              onClick={() => handleSelectResource(r)}
+            >
+              <div className="flex flex-col gap-0.5 mb-2">
+                <span className={`text-[15px] font-bold text-[#10201E] flex items-center gap-1.5 ${inter}`}>
+                  {r.category === 'Rooms' ? '▣' : '💻'} {r.name}
+                </span>
+                <span className="text-[12px] text-[#667572] font-mono">{r.tag}</span>
+              </div>
+              <div className={`text-[12px] text-[#667572] mb-4 ${inter}`}>
+                {r.category} &middot; {r.location}
+              </div>
+              <div className="mt-auto flex items-center justify-between">
+                <span className={`rounded bg-[#0f766e]/10 px-2 py-0.5 text-[9px] font-bold tracking-wider text-[#0f766e] uppercase ${inter}`}>
+                  AVAILABLE
+                </span>
+                <span className={`text-[#0f766e] text-[12px] font-bold hover:underline ${inter}`}>
+                  Select &rarr;
+                </span>
+              </div>
+            </div>
+          ))}
+          {filteredResources.length === 0 && (
+            <div className={`col-span-full py-12 text-center text-[14px] text-[#667572] ${inter}`}>
+              No bookable resources matching search filters.
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SELECTED RESOURCE AVAILABILITY & WORKFLOW */}
+      {selectedResource && (
+        <div className="flex flex-col gap-6 animate-in fade-in slide-in-from-bottom-2">
+          {/* Selected Header */}
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between bg-[#0f766e]/5 border border-[#0f766e]/20 p-4 rounded-xl">
+            <div className="flex flex-col gap-0.5">
+              <span className={`text-[10px] font-bold text-[#0f766e] tracking-wider uppercase ${inter}`}>Selected Resource</span>
+              <h3 className={`text-[18px] font-bold text-[#10201E] flex items-center gap-1.5 ${inter}`}>
+                {selectedResource.category === 'Rooms' ? '▣' : '💻'} {selectedResource.name}
+              </h3>
+              <span className={`text-[12px] text-[#667572] ${inter}`}>
+                {selectedResource.tag} &middot; {selectedResource.category} &middot; {selectedResource.location}
+              </span>
+            </div>
+            <div className="flex items-center gap-3 mt-4 sm:mt-0">
+              <span className={`rounded bg-[#0f766e]/10 px-2.5 py-1 text-[10px] font-bold tracking-wider text-[#0f766e] uppercase ${inter}`}>
+                ● AVAILABLE
+              </span>
+              <Button variant="outline" className={`border-[#DDE3E1] text-[#10201E] h-9 px-4 rounded-lg text-[12px] font-bold ${inter}`} onClick={() => { setSelectedResource(null); setConflict(null); setSuccess(false); setVerifiedRange(null); }}>
+                Change Resource
+              </Button>
+            </div>
+          </div>
+
+          {/* TIMELINE SECTION */}
+          <div className="flex flex-col bg-white rounded-xl border border-[#DDE3E1] shadow-[0_2px_10px_rgba(0,0,0,0.01)] p-5">
+            <div className="flex items-center justify-between pb-3 border-b border-[#DDE3E1]">
+              <span className={`text-[13px] font-bold text-[#10201E] ${inter} uppercase tracking-wider`}>
+                AVAILABILITY &middot; {format(selectedDate, 'dd MMM yyyy')}
+              </span>
+            </div>
+
+            {/* 24-hour horizontal track */}
+            <div className="relative w-full h-[110px] bg-[#f4f7f6]/40 border border-[#DDE3E1] rounded-xl overflow-hidden mt-4">
+              {/* Grid hour separator lines */}
+              {Array.from({ length: 9 }).map((_, i) => {
+                const left = (i / 8) * 100;
+                return (
+                  <div 
+                    key={i} 
+                    className="absolute top-0 bottom-0 border-l border-[#DDE3E1]"
+                    style={{ left: `${left}%` }}
+                  />
+                );
+              })}
+
+              {/* Render Booked Blocks */}
+              {bookings.map(b => {
+                const bStart = new Date(b.startAt);
+                const bEnd = new Date(b.endAt);
+                const bStartMin = bStart.getHours() * 60 + bStart.getMinutes();
+                const bEndMin = bEnd.getHours() * 60 + bEnd.getMinutes();
+                const left = (bStartMin / 1440) * 100;
+                const width = ((bEndMin - bStartMin) / 1440) * 100;
+                if (width <= 0) return null;
+
+                return (
+                  <div 
+                    key={b.id} 
+                    className="absolute h-[38px] top-[14px] rounded-lg bg-[#10201E]/5 border border-[#DDE3E1] px-2 flex flex-col justify-center text-[10px] text-[#10201E] cursor-pointer hover:bg-[#10201E]/10 transition-colors"
+                    style={{ left: `${left}%`, width: `${width}%` }}
+                    title={`Booked: ${format(bStart, 'hh:mm a')} - ${format(bEnd, 'hh:mm a')}`}
+                  >
+                    <span className={`font-bold text-[#667572] truncate whitespace-nowrap overflow-hidden text-ellipsis ${inter}`}>BOOKED</span>
+                    <span className="font-mono text-[9px] opacity-75 truncate whitespace-nowrap overflow-hidden text-ellipsis">{format(bStart, 'HH:mm')}–{format(bEnd, 'HH:mm')}</span>
+                  </div>
+                );
+              })}
+
+              {/* Render Selected Preview block */}
+              {selWidth > 0 && (
+                <div 
+                  className={`absolute h-[38px] bottom-[14px] rounded-lg border px-2 flex flex-col justify-center text-[10px] z-10 transition-all ${inter} ${
+                    conflict 
+                      ? "bg-red-50 border-red-400 text-red-700 animate-pulse" 
+                      : "bg-[#0f766e]/15 border-[#0f766e] text-[#0f766e]"
+                  }`}
+                  style={{ left: `${selLeft}%`, width: `${selWidth}%` }}
+                >
+                  <span className="font-bold truncate whitespace-nowrap overflow-hidden text-ellipsis">{conflict ? "CONFLICT" : "SELECTED"}</span>
+                  <span className="font-mono text-[9px] opacity-90 truncate whitespace-nowrap overflow-hidden text-ellipsis">{fromTime}–{toTime}</span>
+                </div>
+              )}
+
+              {/* Now Indicator line */}
+              {showNow && (
+                <div className="absolute top-0 bottom-0 border-l-2 border-[#0f766e] z-20 pointer-events-none flex flex-col justify-start items-center" style={{ left: `${nowPct}%` }}>
+                  <span className={`bg-[#0f766e] text-white text-[8px] px-1 rounded font-bold tracking-wider shadow-sm ${inter}`}>NOW</span>
+                </div>
+              )}
+            </div>
+
+            {/* Time labels below timeline */}
+            <div className={`flex justify-between mt-2 text-[10px] font-mono text-[#667572]/80 px-1 border-b border-[#DDE3E1]/20 pb-3`}>
+              <span>00:00</span>
+              <span>03:00</span>
+              <span>06:00</span>
+              <span>09:00</span>
+              <span>12:00</span>
+              <span>15:00</span>
+              <span>18:00</span>
+              <span>21:00</span>
+              <span>24:00</span>
+            </div>
+
+            {/* Legend */}
+            <div className={`flex items-center gap-4 mt-3 text-[10px] font-bold text-[#667572] ${inter}`}>
+              <div className="flex items-center gap-1.5"><div className="size-2 rounded-full bg-[#f4f7f6] border border-[#DDE3E1]"></div> AVAILABLE</div>
+              <div className="flex items-center gap-1.5"><div className="size-2 rounded-full bg-[#10201E]/5 border border-[#DDE3E1]"></div> BOOKED</div>
+              <div className="flex items-center gap-1.5"><div className="size-2 rounded-full bg-[#0f766e]"></div> SELECTED</div>
+              {conflict && <div className="flex items-center gap-1.5"><div className="size-2 rounded bg-red-400"></div> CONFLICT</div>}
+            </div>
+          </div>
+
+          {/* BOOKING INPUT CONTROLS */}
+          <div className="flex flex-col gap-5 bg-white rounded-xl border border-[#DDE3E1] p-5 shadow-[0_2px_10px_rgba(0,0,0,0.01)]">
+            <h3 className={`text-[15px] font-bold text-[#10201E] ${inter}`}>Book This Resource</h3>
+            
+            <div className="flex flex-col lg:flex-row gap-4 lg:items-end w-full">
+              <div className="flex flex-col gap-1 w-full lg:flex-1">
+                <span className={`text-[10px] font-bold text-[#667572] uppercase tracking-wider ${inter}`}>From Time</span>
+                <Input 
+                  type="time" 
+                  value={fromTime} 
+                  onChange={e => {
+                    setFromTime(e.target.value);
+                    setVerifiedRange(null);
+                  }} 
+                  className={`bg-white border border-[#DDE3E1] h-11 rounded-lg text-[#10201E] text-[13px] ${inter}`}
+                />
+              </div>
+
+              <div className={`hidden lg:block text-[#667572] pb-3 text-lg ${inter}`}>&rarr;</div>
+
+              <div className="flex flex-col gap-1 w-full lg:flex-1">
+                <span className={`text-[10px] font-bold text-[#667572] uppercase tracking-wider ${inter}`}>To Time</span>
+                <Input 
+                  type="time" 
+                  value={toTime} 
+                  onChange={e => {
+                    setToTime(e.target.value);
+                    setVerifiedRange(null);
+                  }} 
+                  className={`bg-white border border-[#DDE3E1] h-11 rounded-lg text-[#10201E] text-[13px] ${inter}`}
+                />
+              </div>
+
+              <Button 
+                onClick={handleCheckRange} 
+                className={`h-11 w-full lg:w-auto px-6 bg-[#061614] hover:bg-[#061614]/90 text-white rounded-lg text-[13px] font-bold ${inter}`}
+              >
+                Check Availability
+              </Button>
+            </div>
+
+            {/* RESULTS STATE BANNERS */}
+            {conflict && (
+              <div className={`mt-2 p-4 rounded-lg bg-red-50 border border-red-200 text-red-800 flex flex-col md:flex-row md:items-center justify-between gap-3 animate-in fade-in ${inter}`}>
+                <div className="flex flex-col gap-0.5">
+                  <div className="flex items-center gap-1.5 font-bold text-[14px]">
+                    <span>⚠</span> Resource unavailable
+                  </div>
+                  <p className="text-[13px]">Your selected period overlaps with an existing booking.</p>
+                  <p className="text-[12px] font-bold text-red-950 mt-1">
+                    Conflict: {format(new Date(conflict.startAt), 'hh:mm a')} &rarr; {format(new Date(conflict.endAt), 'hh:mm a')}
+                  </p>
+                </div>
+                <Button 
+                  onClick={() => { setConflict(null); }} 
+                  className={`h-9 px-4 bg-red-800 hover:bg-red-900 text-white rounded-lg text-[12px] font-bold self-start md:self-center ${inter}`}
+                >
+                  Choose Another Time
+                </Button>
+              </div>
+            )}
+
+            {verifiedRange && (
+              <div className={`mt-2 p-4 rounded-lg bg-[#0f766e]/5 border border-[#0f766e]/20 text-[#0f766e] flex flex-col md:flex-row md:items-center justify-between gap-3 animate-in fade-in ${inter}`}>
+                <div className="flex flex-col gap-0.5">
+                  <div className="flex items-center gap-1.5 font-bold text-[14px]">
+                    <span>✓</span> Resource available
+                  </div>
+                  <p className="text-[13px] opacity-90">{selectedResource.name} is available for the complete selected period.</p>
+                  <p className="text-[12px] font-bold text-[#10201E] mt-1">
+                    Requested: {format(verifiedRange.startAt, 'hh:mm a')} &rarr; {format(verifiedRange.endAt, 'hh:mm a')} on {format(selectedDate, 'dd MMM yyyy')}
+                  </p>
+                </div>
+                <Button 
+                  onClick={handleConfirmBooking} 
+                  className={`h-9 px-5 bg-[#0f766e] hover:bg-[#0f766e]/90 text-white rounded-lg text-[12px] font-bold self-start md:self-center ${inter}`}
+                >
+                  Confirm Booking
+                </Button>
+              </div>
+            )}
+
+            {success && (
+              <div className={`mt-2 p-4 rounded-lg bg-[#0f766e]/10 border border-[#0f766e]/20 text-[#0f766e] animate-in fade-in ${inter}`}>
+                <div className="flex items-center gap-1.5 font-bold text-[14px]">
+                  <span>✓</span> BOOKING CONFIRMED
+                </div>
+                <p className="text-[13px] mt-0.5">The resource has been reserved successfully.</p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
