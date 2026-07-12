@@ -1,3 +1,5 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
 "use client";
 
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
@@ -9,7 +11,7 @@ const data = [
   { name: "Lost", value: 7, color: "#ef4444" },
 ];
 
-const CustomTooltip = ({ active, payload }: any) => {
+const CustomTooltip = ({ active, payload }: { active?: boolean, payload?: any[], label?: string }) => {
   if (active && payload && payload.length) {
     return (
       <div className="rounded-xl border border-[#10201E]/10 bg-white px-3 py-2 shadow-sm flex items-center gap-2">

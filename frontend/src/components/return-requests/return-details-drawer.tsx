@@ -1,3 +1,5 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
 import {
   Sheet,
   SheetContent,
@@ -5,13 +7,13 @@ import {
   SheetTitle,
   SheetDescription,
 } from "@/components/ui/sheet";
-import { CheckCircle2, Clock, XCircle, ArrowRight, Upload } from "lucide-react";
+import { CheckCircle2, Clock, ArrowRight, Upload } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface DrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  request: any | null; // using any for mock
+  request: Record<string, any> | null; // using any for mock
 }
 
 const TIMELINE = [

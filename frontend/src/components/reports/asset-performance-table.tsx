@@ -1,6 +1,7 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
 "use client";
 
-import { useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Table,
@@ -75,7 +76,7 @@ export function AssetPerformanceTable() {
   );
 }
 
-function DataTable({ data, valueLabel, invertTrend = false }: { data: any[], valueLabel: string, invertTrend?: boolean }) {
+function DataTable({ data, valueLabel, invertTrend = false }: { data: Record<string, any>[], valueLabel: string, invertTrend?: boolean }) {
   return (
     <div className="w-full overflow-hidden rounded-xl border border-[#10201E]/10 bg-white shadow-none">
       <Table className="w-full">

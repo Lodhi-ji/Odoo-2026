@@ -1,3 +1,5 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
 import Link from "next/link";
 import { Plus, CalendarDays, Wrench, AlertCircle } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";

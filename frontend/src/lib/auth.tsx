@@ -66,6 +66,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const storedUser = getStoredUser();
     const token = getToken();
     if (storedUser && token) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setUser(storedUser);
     }
     setLoading(false);

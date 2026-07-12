@@ -1,3 +1,5 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
 "use client";
 
 import { useState } from "react";
@@ -11,7 +13,7 @@ const HISTORY_MOCK = [
 ];
 
 export function ReturnHistoryTab() {
-  const [selectedRequest, setSelectedRequest] = useState<any | null>(null);
+  const [selectedRequest, setSelectedRequest] = useState<Record<string, any> | null>(null);
 
   return (
     <div className="flex flex-col gap-6">

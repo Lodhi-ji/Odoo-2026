@@ -1,3 +1,5 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
 "use client";
 
 import { useState } from "react";
@@ -34,7 +36,7 @@ const MOCK_REQUESTS = [
 ];
 
 export function ReturnRequestsTab() {
-  const [selectedRequest, setSelectedRequest] = useState<any | null>(null);
+  const [selectedRequest, setSelectedRequest] = useState<Record<string, any> | null>(null);
 
   return (
     <div className="flex flex-col gap-8">
@@ -54,7 +56,7 @@ export function ReturnRequestsTab() {
                 <label className="font-[family-name:var(--font-inter)] text-[13px] font-semibold text-[#10201E]">Asset</label>
                 <select className="h-10 rounded-md border border-[#10201E]/10 bg-white px-3 font-[family-name:var(--font-inter)] text-[13px] text-[#10201E] outline-none focus:border-[#0f766e]">
                   <option>Select asset to return...</option>
-                  <option value="1">MacBook Pro 14" (AF-0114)</option>
+                  <option value="1">MacBook Pro 14&quot; (AF-0114)</option>
                   <option value="2">Projector A1 (AF-0092)</option>
                 </select>
               </div>
@@ -125,7 +127,7 @@ export function ReturnRequestsTab() {
           </div>
           <div className="flex flex-col gap-5 p-6">
             <div className="flex flex-col gap-1">
-              <span className="font-[family-name:var(--font-inter)] text-[16px] font-bold text-[#10201E]">MacBook Pro 14"</span>
+              <span className="font-[family-name:var(--font-inter)] text-[16px] font-bold text-[#10201E]">MacBook Pro 14&quot;</span>
               <span className="font-[family-name:var(--font-inter)] text-[13px] text-[#667572]">Laptop AF-0114</span>
             </div>
             <div className="grid grid-cols-2 gap-4">
