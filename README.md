@@ -62,9 +62,11 @@ npm run dev
 
 ## Docs
 
+- [`API_ENDPOINTS.md`](./API_ENDPOINTS.md) — **all API routes to assign**  
+- [`TEAM.md`](./TEAM.md) — pack assignment (pages + endpoints)  
 - [`PROJECT_PLAN.md`](./PROJECT_PLAN.md) — full plan  
 - [`IMPLEMENTATION_CHECKLIST.md`](./IMPLEMENTATION_CHECKLIST.md) — checkboxes  
-- [`AssetFlow_Architecture.md`](./AssetFlow_Architecture.md) — teammate architecture  
+- [`AssetFlow_Architecture.md`](./AssetFlow_Architecture.md) — architecture  
 - [`backend/README.md`](./backend/README.md) · [`frontend/README.md`](./frontend/README.md)
 
 ---

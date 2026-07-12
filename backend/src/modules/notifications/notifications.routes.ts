@@ -1,14 +1,33 @@
 import { Router } from "express";
-import { notificationsController } from "./notifications.controller.js";
+import { stubHandler } from "../../shared/utils/stub.js";
 
-/** OWNER: Notifications + activity logs */
 export const notificationsRouter = Router();
 
 notificationsRouter.get("/health", (_req, res) => {
   res.json({ module: "notifications", status: "skeleton" });
 });
 
-notificationsRouter.get("/", notificationsController.list);
-notificationsRouter.patch("/:id/read", notificationsController.markRead);
-notificationsRouter.post("/read-all", notificationsController.markAllRead);
-notificationsRouter.get("/activity", notificationsController.activity);
+notificationsRouter.get(
+  "/",
+  stubHandler("GET", "/api/notifications", {
+    rules: ["own user only"],
+    query: { unreadOnly: "boolean?" },
+  }),
+);
+
+notificationsRouter.patch(
+  "/:id/read",
+  stubHandler("PATCH", "/api/notifications/:id/read"),
+);
+
+notificationsRouter.post(
+  "/read-all",
+  stubHandler("POST", "/api/notifications/read-all"),
+);
+
+notificationsRouter.get(
+  "/activity",
+  stubHandler("GET", "/api/notifications/activity", {
+    auth: "ADMIN | ASSET_MANAGER",
+  }),
+);

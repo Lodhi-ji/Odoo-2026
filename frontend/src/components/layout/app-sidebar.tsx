@@ -2,48 +2,79 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import {
+  LayoutDashboard,
+  Building2,
+  Package,
+  ArrowLeftRight,
+  CalendarDays,
+  Wrench,
+  ClipboardCheck,
+  BarChart3,
+  Bell,
+  LogIn,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
-import { buttonVariants } from "@/components/ui/button";
 
 const links = [
-  { href: "/dashboard", label: "Dashboard" },
-  { href: "/org", label: "Organization" },
-  { href: "/assets", label: "Assets" },
-  { href: "/allocations", label: "Allocations" },
-  { href: "/bookings", label: "Bookings" },
-  { href: "/maintenance", label: "Maintenance" },
-  { href: "/audits", label: "Audits" },
-  { href: "/reports", label: "Reports" },
-  { href: "/notifications", label: "Notifications" },
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/org", label: "Organization", icon: Building2 },
+  { href: "/assets", label: "Assets", icon: Package },
+  { href: "/allocations", label: "Allocations", icon: ArrowLeftRight },
+  { href: "/bookings", label: "Bookings", icon: CalendarDays },
+  { href: "/maintenance", label: "Maintenance", icon: Wrench },
+  { href: "/audits", label: "Audits", icon: ClipboardCheck },
+  { href: "/reports", label: "Reports", icon: BarChart3 },
+  { href: "/notifications", label: "Notifications", icon: Bell },
 ];
 
 export function AppSidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="flex w-56 shrink-0 flex-col border-r border-slate-200 bg-white/80 p-4">
-      <Link href="/" className="mb-6 font-serif text-xl text-slate-900">
-        AssetFlow
-      </Link>
-      <nav className="flex flex-1 flex-col gap-1">
-        {links.map((link) => (
-          <Link
-            key={link.href}
-            href={link.href}
-            className={cn(
-              "rounded-md px-3 py-2 text-sm transition-colors",
-              pathname === link.href
-                ? "bg-slate-900 text-white"
-                : "text-slate-700 hover:bg-slate-100",
-            )}
-          >
-            {link.label}
-          </Link>
-        ))}
+    <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col border-r border-teal-900/10 bg-[#0c1f24] text-teal-50">
+      <div className="border-b border-white/10 px-5 py-6">
+        <Link href="/" className="block">
+          <p className="font-[family-name:var(--font-display)] text-2xl tracking-tight text-white">
+            AssetFlow
+          </p>
+          <p className="mt-1 text-[11px] tracking-[0.18em] text-teal-200/70 uppercase">
+            Asset & Resource ERP
+          </p>
+        </Link>
+      </div>
+
+      <nav className="flex flex-1 flex-col gap-0.5 p-3">
+        {links.map((link) => {
+          const Icon = link.icon;
+          const active = pathname === link.href || pathname.startsWith(link.href + "/");
+          return (
+            <Link
+              key={link.href}
+              href={link.href}
+              className={cn(
+                "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors",
+                active
+                  ? "bg-teal-500/20 text-white"
+                  : "text-teal-100/70 hover:bg-white/5 hover:text-white",
+              )}
+            >
+              <Icon className="size-4 shrink-0 opacity-80" />
+              {link.label}
+            </Link>
+          );
+        })}
       </nav>
-      <Link href="/login" className={cn(buttonVariants({ variant: "outline" }), "mt-4")}>
-        Login
-      </Link>
+
+      <div className="border-t border-white/10 p-3">
+        <Link
+          href="/login"
+          className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-teal-100/70 hover:bg-white/5 hover:text-white"
+        >
+          <LogIn className="size-4" />
+          Account
+        </Link>
+      </div>
     </aside>
   );
 }

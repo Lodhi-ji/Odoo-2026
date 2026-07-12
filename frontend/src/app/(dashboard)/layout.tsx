@@ -6,9 +6,12 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex min-h-screen bg-[radial-gradient(ellipse_at_top,_#e8eef5_0%,_#f7f5f0_50%,_#ebe4d8_100%)]">
+    <div className="flex min-h-screen bg-[#eef3f1]">
       <AppSidebar />
-      <main className="flex-1 overflow-auto p-6 md:p-8">{children}</main>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgba(26,107,92,0.08),_transparent_50%)]" />
+        <main className="relative flex-1 overflow-auto p-6 md:p-10">{children}</main>
+      </div>
     </div>
   );
 }

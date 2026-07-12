@@ -1,46 +1,60 @@
 # Team ownership board
 
-**Rule:** Write your name next to a module before you start. One owner per module to avoid conflicts.
+Fill your name, then implement that page **and** its APIs together (or pair FE/BE).
 
-## Backend (`backend/src/modules/`)
+## Suggested packs (assign one pack per person)
 
-| Module | Owner | Status |
-|--------|--------|--------|
-| auth | | skeleton |
-| organization | | skeleton |
-| assets | | skeleton |
-| allocation | | skeleton |
-| bookings | | skeleton |
-| maintenance | | skeleton |
-| audit | | skeleton |
-| reports | | skeleton |
-| notifications | | skeleton |
-| shared/workflow | | ready stub |
-| shared/notifications | | ready stub |
-| shared/activity-log | | ready stub |
-| prisma schema / seed | | ready |
+### Pack P1 — Auth + Org
+**Name:** ________________
 
-## Frontend (`frontend/src/app/`)
+| Frontend pages | Backend endpoints |
+|----------------|-------------------|
+| `/login` | `POST /api/auth/login` |
+| `/signup` | `POST /api/auth/signup` |
+| `/forgot-password` | `POST /api/auth/forgot-password` |
+| | `GET /api/auth/me` |
+| `/org` | all `/api/organization/*` |
 
-| Screen | Route | Owner | Status |
-|--------|-------|--------|--------|
-| Login / Signup | `/login` `/signup` | | skeleton |
-| Dashboard | `/dashboard` | | skeleton |
-| Organization | `/org` | | skeleton |
-| Assets | `/assets` | | skeleton |
-| Allocations | `/allocations` | | skeleton |
-| Bookings | `/bookings` | | skeleton |
-| Maintenance | `/maintenance` | | skeleton |
-| Audits | `/audits` | | skeleton |
-| Reports | `/reports` | | skeleton |
-| Notifications | `/notifications` | | skeleton |
-| Layout / sidebar | `components/layout` | | skeleton |
+---
 
-## Deploy
+### Pack P2 — Assets + Allocations
+**Name:** ________________
 
-| Task | Owner |
-|------|--------|
-| Neon DB setup | |
-| Render backend deploy | |
-| Vercel frontend deploy | |
-| Cloudinary account | |
+| Frontend pages | Backend endpoints |
+|----------------|-------------------|
+| `/assets` | `GET/POST /api/assets`, `POST /api/assets/upload` |
+| `/assets/[id]` | `GET/PATCH /api/assets/:id` |
+| `/allocations` | all `/api/allocations/*` |
+
+---
+
+### Pack P3 — Bookings + Maintenance + Notifications
+**Name:** ________________
+
+| Frontend pages | Backend endpoints |
+|----------------|-------------------|
+| `/bookings` | all `/api/bookings/*` |
+| `/maintenance` | all `/api/maintenance/*` |
+| `/notifications` | all `/api/notifications/*` |
+
+---
+
+### Pack P4 — Dashboard + Audits + Reports + Deploy
+**Name:** ________________
+
+| Frontend pages | Backend endpoints |
+|----------------|-------------------|
+| `/dashboard` | `GET /api/reports/dashboard` |
+| `/reports` | remaining `/api/reports/*` |
+| `/audits` | all `/api/audits/*` |
+| Deploy Vercel + Render + Neon | |
+
+---
+
+## Shared (anyone / lead)
+
+- `backend/prisma/schema.prisma` + seed + constraints.sql  
+- `backend/src/shared/*` (workflow, notifications, activity-log)  
+- `frontend/src/lib/api.ts`  
+
+Full endpoint list: [`API_ENDPOINTS.md`](./API_ENDPOINTS.md)

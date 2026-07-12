@@ -35,6 +35,24 @@ export function createApp() {
     });
   });
 
+  app.get("/api", (_req, res) => {
+    res.json({
+      service: "assetflow-backend",
+      docs: "See API_ENDPOINTS.md and TEAM.md in repo root",
+      modules: [
+        "/api/auth",
+        "/api/organization",
+        "/api/assets",
+        "/api/allocations",
+        "/api/bookings",
+        "/api/maintenance",
+        "/api/audits",
+        "/api/reports",
+        "/api/notifications",
+      ],
+    });
+  });
+
   app.use("/api/auth", authRouter);
   app.use("/api/organization", organizationRouter);
   app.use("/api/assets", assetsRouter);
