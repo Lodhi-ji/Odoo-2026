@@ -58,6 +58,16 @@ export const bookingsService = {
       throw new Error("Invalid booking interval");
     }
 
+    const startDate = new Date(startAt);
+    const endDate = new Date(endAt);
+    if (
+      startDate.getUTCFullYear() !== endDate.getUTCFullYear() ||
+      startDate.getUTCMonth() !== endDate.getUTCMonth() ||
+      startDate.getUTCDate() !== endDate.getUTCDate()
+    ) {
+      throw new Error("Cross-day bookings are not allowed.");
+    }
+
     const conflicting = memoryBookings.find(b => {
       if (b.resourceId !== resourceId) return false;
       const bStart = new Date(b.startAt).getTime();

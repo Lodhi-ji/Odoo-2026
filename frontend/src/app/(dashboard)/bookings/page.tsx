@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { format, addDays, startOfDay, subDays, setHours, setMinutes } from "date-fns";
-import { Search, ChevronLeft, ChevronRight, Calendar as CalendarIcon, ArrowRight } from "lucide-react";
+import { useState } from "react";
+import { format, startOfDay, addDays } from "date-fns";
+import { Search, Calendar as CalendarIcon } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -24,15 +24,12 @@ export default function BookingsPage() {
   // Selected Resource
   const [selectedResource, setSelectedResource] = useState<Resource | null>(null);
   
-  // Timeline start date (scroll window)
-  const [timelineStart, setTimelineStart] = useState<Date>(startOfDay(new Date(2026, 2, 23)));
+  // 24-Hour bookings state for the selected day
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [bookings, setBookings] = useState<any[]>([]);
   
-  // Booking Selection state (From & To)
-  const [fromDate, setFromDate] = useState<Date>(new Date(2026, 2, 23));
+  // Booking Selection state (From & To Time)
   const [fromTime, setFromTime] = useState("10:00");
-  const [toDate, setToDate] = useState<Date>(new Date(2026, 2, 23));
   const [toTime, setToTime] = useState("12:00");
   
   // Status check states
@@ -54,10 +51,11 @@ export default function BookingsPage() {
 
   const categories = ["ALL", ...Array.from(new Set(availableResources.map(r => r.category)))];
 
-  const fetchAvailability = async (resource: Resource, start: Date) => {
+  const fetchAvailability = async (resource: Resource, date: Date) => {
     try {
+      const start = startOfDay(date);
       const fromStr = start.toISOString();
-      const toStr = addDays(start, 7).toISOString();
+      const toStr = addDays(start, 1).toISOString();
       const res = await fetch(`http://localhost:5001/api/bookings/availability?resourceId=${resource.tag}&from=${fromStr}&to=${toStr}`);
       if (res.ok) {
         const data = await res.json();
@@ -69,34 +67,26 @@ export default function BookingsPage() {
     }
   };
 
+  const handleSearch = () => {
+    setSelectedResource(null);
+    setConflict(null);
+    setVerifiedRange(null);
+    setSuccess(false);
+  };
+
   const handleSelectResource = (resource: Resource) => {
     setSelectedResource(resource);
-    setTimelineStart(startOfDay(selectedDate));
-    fetchAvailability(resource, startOfDay(selectedDate));
+    fetchAvailability(resource, selectedDate);
     setConflict(null);
     setSuccess(false);
     setVerifiedRange(null);
-    
-    // Set default selection matching the search date
-    setFromDate(selectedDate);
-    setToDate(selectedDate);
-  };
-
-  const handleNextWeek = () => {
-    const next = addDays(timelineStart, 7);
-    setTimelineStart(next);
-    if (selectedResource) fetchAvailability(selectedResource, next);
-  };
-
-  const handlePrevWeek = () => {
-    const prev = subDays(timelineStart, 7);
-    setTimelineStart(prev);
-    if (selectedResource) fetchAvailability(selectedResource, prev);
   };
 
   const parseTime = (date: Date, timeStr: string) => {
     const [hours, mins] = timeStr.split(":").map(Number);
-    return setMinutes(setHours(date, hours), mins);
+    const d = new Date(date);
+    d.setHours(hours, mins, 0, 0);
+    return d;
   };
 
   // Perform pre-check validation on backend
@@ -106,11 +96,11 @@ export default function BookingsPage() {
     setSuccess(false);
     setVerifiedRange(null);
     
-    const startAt = parseTime(fromDate, fromTime);
-    const endAt = parseTime(toDate, toTime);
+    const startAt = parseTime(selectedDate, fromTime);
+    const endAt = parseTime(selectedDate, toTime);
 
     if (startAt >= endAt) {
-      toast.error("End time must be after start time");
+      toast.error("To Time must be after From Time");
       return;
     }
 
@@ -155,7 +145,7 @@ export default function BookingsPage() {
       } else if (res.ok) {
         setSuccess(true);
         setVerifiedRange(null);
-        fetchAvailability(selectedResource, timelineStart);
+        fetchAvailability(selectedResource, selectedDate);
       } else {
         toast.error("An error occurred while booking");
       }
@@ -165,22 +155,20 @@ export default function BookingsPage() {
     }
   };
 
-  // Timeline computation helpers
-  const days = Array.from({ length: 7 }).map((_, i) => addDays(timelineStart, i));
-  const timelineEnd = addDays(timelineStart, 7);
-
   // Now indicator
   const now = new Date();
-  const showNow = now >= timelineStart && now < timelineEnd;
-  const nowPct = showNow ? ((now.getTime() - timelineStart.getTime()) / (7 * 24 * 3600 * 1000) * 100) : 0;
+  const showNow = now.getFullYear() === selectedDate.getFullYear() &&
+                  now.getMonth() === selectedDate.getMonth() &&
+                  now.getDate() === selectedDate.getDate();
+  const nowPct = showNow ? ((now.getHours() * 60 + now.getMinutes()) / 1440 * 100) : 0;
 
   // Selected range positioning for timeline preview
-  const sAt = parseTime(fromDate, fromTime);
-  const eAt = parseTime(toDate, toTime);
-  const showSelectionOnTimeline = sAt < timelineEnd && eAt > timelineStart;
-  const selLeft = showSelectionOnTimeline ? Math.max(0, (sAt.getTime() - timelineStart.getTime()) / (7 * 24 * 3600 * 1000) * 100) : 0;
-  const selRight = showSelectionOnTimeline ? Math.min(100, (eAt.getTime() - timelineStart.getTime()) / (7 * 24 * 3600 * 1000) * 100) : 0;
-  const selWidth = selRight - selLeft;
+  const [sh, sm] = fromTime.split(':').map(Number);
+  const [eh, em] = toTime.split(':').map(Number);
+  const startMin = sh * 60 + sm;
+  const endMin = eh * 60 + em;
+  const selLeft = (startMin / 1440) * 100;
+  const selWidth = ((endMin - startMin) / 1440) * 100;
 
   return (
     <div className="flex flex-col gap-6 pb-10 font-sans text-[#10201E]">
@@ -197,36 +185,43 @@ export default function BookingsPage() {
         </div>
 
         {/* SEARCH & FILTERS TOOLBAR */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-center bg-white p-4 rounded-xl border border-[#DDE3E1] shadow-[0_2px_10px_rgba(0,0,0,0.01)]">
-          <div className="relative w-full">
+        <div className="flex flex-col lg:flex-row gap-4 items-stretch bg-white p-4 rounded-xl border border-[#DDE3E1] shadow-sm">
+          <div className="relative flex-1 min-w-[320px] lg:min-w-[420px]">
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#667572]" />
             <Input 
-              placeholder="Search by resource name, asset tag..." 
-              className="pl-9 h-11 bg-white border border-[#DDE3E1] rounded-lg text-[#10201E] placeholder:text-[#667572]/70 text-[13px]"
+              placeholder="Search by resource name, asset tag, or location..." 
+              className="pl-9 h-11 bg-white border border-[#DDE3E1] rounded-lg text-[#10201E] placeholder:text-[#667572]/70 text-[13px] font-sans"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
             />
           </div>
-          <div>
+          <div className="w-full lg:w-[220px]">
             <Select value={category} onValueChange={(val) => setCategory(val || "ALL")}>
-              <SelectTrigger className="h-11 bg-white border border-[#DDE3E1] rounded-lg text-[#10201E] text-[13px]">
-                <SelectValue placeholder="Category" />
+              <SelectTrigger className="h-11 bg-white border border-[#DDE3E1] rounded-lg text-[#10201E] text-[13px] font-sans">
+                <SelectValue placeholder="All Categories" />
               </SelectTrigger>
-              <SelectContent>
-                {categories.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+              <SelectContent className="font-sans text-[13px]">
+                {categories.map(c => <SelectItem key={c} value={c}>{c === "ALL" ? "All Categories" : c}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
-          <div className="relative">
+          <div className="w-full lg:w-[230px] relative">
             <CalendarIcon className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#667572]" />
             <Input 
               type="date" 
               value={format(selectedDate, 'yyyy-MM-dd')} 
-              onChange={e => setSelectedDate(new Date(e.target.value))} 
-              className="pl-9 h-11 bg-white border border-[#DDE3E1] rounded-lg text-[#10201E] text-[13px]" 
+              onChange={e => {
+                const d = new Date(e.target.value);
+                setSelectedDate(d);
+                setSelectedResource(null);
+                setConflict(null);
+                setVerifiedRange(null);
+                setSuccess(false);
+              }} 
+              className="pl-9 h-11 bg-white border border-[#DDE3E1] rounded-lg text-[#10201E] text-[13px] font-sans" 
             />
           </div>
-          <Button className="h-11 bg-[#061614] hover:bg-[#061614]/90 text-white rounded-lg text-[13px] font-bold">
+          <Button onClick={handleSearch} className="h-11 w-full lg:w-[220px] bg-[#061614] hover:bg-[#061614]/90 text-white rounded-lg text-[13px] font-bold font-sans">
             Search Resources
           </Button>
         </div>
@@ -242,26 +237,26 @@ export default function BookingsPage() {
               onClick={() => handleSelectResource(r)}
             >
               <div className="flex flex-col gap-0.5 mb-2">
-                <span className="text-[15px] font-bold text-[#10201E] flex items-center gap-1.5">
+                <span className="text-[15px] font-bold text-[#10201E] flex items-center gap-1.5 font-sans">
                   {r.category === 'Rooms' ? '▣' : '💻'} {r.name}
                 </span>
                 <span className="text-[12px] text-[#667572] font-mono">{r.tag}</span>
               </div>
-              <div className="text-[12px] text-[#667572] mb-4">
+              <div className="text-[12px] text-[#667572] mb-4 font-sans">
                 {r.category} &middot; {r.location}
               </div>
               <div className="mt-auto flex items-center justify-between">
-                <span className="rounded bg-[#0f766e]/10 px-2 py-0.5 text-[9px] font-bold tracking-wider text-[#0f766e] uppercase">
+                <span className="rounded bg-[#0f766e]/10 px-2 py-0.5 text-[9px] font-bold tracking-wider text-[#0f766e] uppercase font-sans">
                   AVAILABLE
                 </span>
-                <span className="text-[#0f766e] text-[12px] font-bold hover:underline">
+                <span className="text-[#0f766e] text-[12px] font-bold hover:underline font-sans">
                   Select &rarr;
                 </span>
               </div>
             </div>
           ))}
           {filteredResources.length === 0 && (
-            <div className="col-span-full py-12 text-center text-[14px] text-[#667572]">
+            <div className="col-span-full py-12 text-center text-[14px] text-[#667572] font-sans">
               No bookable resources matching search filters.
             </div>
           )}
@@ -274,149 +269,121 @@ export default function BookingsPage() {
           {/* Selected Header */}
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between bg-[#0f766e]/5 border border-[#0f766e]/20 p-4 rounded-xl">
             <div className="flex flex-col gap-0.5">
-              <span className="text-[10px] font-bold text-[#0f766e] tracking-wider uppercase">Selected Resource</span>
-              <h3 className="text-[18px] font-bold text-[#10201E] flex items-center gap-1.5">
+              <span className="text-[10px] font-bold text-[#0f766e] tracking-wider uppercase font-sans">Selected Resource</span>
+              <h3 className="text-[18px] font-bold text-[#10201E] flex items-center gap-1.5 font-sans">
                 {selectedResource.category === 'Rooms' ? '▣' : '💻'} {selectedResource.name}
               </h3>
-              <span className="text-[12px] text-[#667572]">
+              <span className="text-[12px] text-[#667572] font-sans">
                 {selectedResource.tag} &middot; {selectedResource.category} &middot; {selectedResource.location}
               </span>
             </div>
             <div className="flex items-center gap-3 mt-4 sm:mt-0">
-              <span className="rounded bg-[#0f766e]/10 px-2.5 py-1 text-[10px] font-bold tracking-wider text-[#0f766e] uppercase">
+              <span className="rounded bg-[#0f766e]/10 px-2.5 py-1 text-[10px] font-bold tracking-wider text-[#0f766e] uppercase font-sans">
                 ● AVAILABLE
               </span>
-              <Button variant="outline" className="border-[#DDE3E1] text-[#10201E] h-9 px-4 rounded-lg text-[12px] font-bold" onClick={() => { setSelectedResource(null); setConflict(null); setSuccess(false); setVerifiedRange(null); }}>
+              <Button variant="outline" className="border-[#DDE3E1] text-[#10201E] h-9 px-4 rounded-lg text-[12px] font-bold font-sans" onClick={() => { setSelectedResource(null); setConflict(null); setSuccess(false); setVerifiedRange(null); }}>
                 Change Resource
               </Button>
             </div>
           </div>
 
           {/* TIMELINE SECTION */}
-          <div className="flex flex-col bg-white rounded-xl border border-[#DDE3E1] shadow-[0_2px_10px_rgba(0,0,0,0.01)] overflow-hidden">
-            {/* Header controls */}
-            <div className="flex items-center justify-between p-3 border-b border-[#DDE3E1] bg-[#f4f7f6]/50">
-              <Button variant="ghost" size="sm" onClick={handlePrevWeek} className="gap-1.5 text-[#667572] hover:text-[#10201E] text-[12px] font-bold">
-                <ChevronLeft className="size-4" /> PREVIOUS 7 DAYS
-              </Button>
-              <span className="text-[13px] font-bold text-[#10201E]">
-                {format(timelineStart, 'dd MMM')} &mdash; {format(addDays(timelineStart, 6), 'dd MMM yyyy')}
+          <div className="flex flex-col bg-white rounded-xl border border-[#DDE3E1] shadow-[0_2px_10px_rgba(0,0,0,0.01)] p-5">
+            <div className="flex items-center justify-between pb-3 border-b border-[#DDE3E1]">
+              <span className="text-[13px] font-bold text-[#10201E] font-sans uppercase tracking-wider">
+                AVAILABILITY &middot; {format(selectedDate, 'dd MMM yyyy')}
               </span>
-              <Button variant="ghost" size="sm" onClick={handleNextWeek} className="gap-1.5 text-[#667572] hover:text-[#10201E] text-[12px] font-bold">
-                NEXT 7 DAYS <ChevronRight className="size-4" />
-              </Button>
             </div>
 
-            {/* Continuous Horizontal Gantt-Style track */}
-            <div className="overflow-x-auto">
-              <div className="min-w-[1000px] flex flex-col relative py-4">
-                
-                {/* Date Grid Row Header */}
-                <div className="flex border-b border-[#DDE3E1] pb-2">
-                  {days.map(day => (
-                    <div key={day.toISOString()} className="flex-1 text-center border-r border-[#DDE3E1]/50 last:border-r-0">
-                      <span className="block text-[11px] font-bold uppercase tracking-wider text-[#10201E]">{format(day, 'EEE')}</span>
-                      <span className="block text-[12px] text-[#667572] mt-0.5">{format(day, 'dd MMM')}</span>
-                    </div>
-                  ))}
+            {/* 24-hour horizontal track */}
+            <div className="relative w-full h-[110px] bg-[#f4f7f6]/40 border border-[#DDE3E1] rounded-xl overflow-hidden mt-4">
+              {/* Grid hour separator lines */}
+              {Array.from({ length: 9 }).map((_, i) => {
+                const left = (i / 8) * 100;
+                return (
+                  <div 
+                    key={i} 
+                    className="absolute top-0 bottom-0 border-l border-[#DDE3E1]"
+                    style={{ left: `${left}%` }}
+                  />
+                );
+              })}
+
+              {/* Render Booked Blocks */}
+              {bookings.map(b => {
+                const bStart = new Date(b.startAt);
+                const bEnd = new Date(b.endAt);
+                const startMin = bStart.getHours() * 60 + bStart.getMinutes();
+                const endMin = bEnd.getHours() * 60 + bEnd.getMinutes();
+                const left = (startMin / 1440) * 100;
+                const width = ((endMin - startMin) / 1440) * 100;
+                if (width <= 0) return null;
+
+                return (
+                  <div 
+                    key={b.id} 
+                    className="absolute h-[38px] top-[14px] rounded-lg bg-[#10201E]/5 border border-[#DDE3E1] px-2 flex flex-col justify-center text-[10px] text-[#10201E] cursor-pointer hover:bg-[#10201E]/10 transition-colors"
+                    style={{ left: `${left}%`, width: `${width}%` }}
+                    title={`Booked: ${format(bStart, 'hh:mm a')} - ${format(bEnd, 'hh:mm a')}`}
+                  >
+                    <span className="font-bold text-[#667572] truncate whitespace-nowrap overflow-hidden text-ellipsis font-sans">BOOKED</span>
+                    <span className="font-mono text-[9px] opacity-75 truncate whitespace-nowrap overflow-hidden text-ellipsis">{format(bStart, 'HH:mm')}–{format(bEnd, 'HH:mm')}</span>
+                  </div>
+                );
+              })}
+
+              {/* Render Selected Preview block (teal or red conflict) */}
+              {selWidth > 0 && (
+                <div 
+                  className={`absolute h-[38px] bottom-[14px] rounded-lg border px-2 flex flex-col justify-center text-[10px] z-10 transition-all font-sans ${
+                    conflict 
+                      ? "bg-red-50 border-red-400 text-red-700 animate-pulse" 
+                      : "bg-[#0f766e]/15 border-[#0f766e] text-[#0f766e]"
+                  }`}
+                  style={{ left: `${selLeft}%`, width: `${selWidth}%` }}
+                >
+                  <span className="font-bold truncate whitespace-nowrap overflow-hidden text-ellipsis">{conflict ? "CONFLICT" : "SELECTED"}</span>
+                  <span className="font-mono text-[9px] opacity-90 truncate whitespace-nowrap overflow-hidden text-ellipsis">{fromTime}–{toTime}</span>
                 </div>
+              )}
 
-                {/* Hour Scale Ticks */}
-                <div className="flex border-b border-[#DDE3E1]/50 bg-[#f4f7f6]/20 text-[9px] font-mono text-[#667572]/70 py-1">
-                  {days.map(day => (
-                    <div key={day.toISOString()} className="flex-1 flex justify-between px-2 border-r border-[#DDE3E1]/50 last:border-r-0">
-                      <span>00</span>
-                      <span>06</span>
-                      <span>12</span>
-                      <span>18</span>
-                    </div>
-                  ))}
+              {/* Now Indicator line */}
+              {showNow && (
+                <div className="absolute top-0 bottom-0 border-l-2 border-[#0f766e] z-20 pointer-events-none flex flex-col justify-start items-center" style={{ left: `${nowPct}%` }}>
+                  <span className="bg-[#0f766e] text-white text-[8px] px-1 py-0.2 rounded font-bold tracking-wider -mt-3.5 shadow-sm font-sans">NOW</span>
                 </div>
+              )}
+            </div>
 
-                {/* Gantt availability continuous track */}
-                <div className="relative h-[90px] bg-[#f4f7f6]/30 border-b border-[#DDE3E1]/20">
-                  {/* Vertical Day separating borders */}
-                  {Array.from({ length: 6 }).map((_, i) => (
-                    <div key={i} className="absolute top-0 bottom-0 border-l border-dashed border-[#DDE3E1]" style={{ left: `${((i + 1) / 7) * 100}%` }} />
-                  ))}
+            {/* Time labels below timeline */}
+            <div className="flex justify-between mt-2 text-[10px] font-mono text-[#667572]/80 font-sans px-1 border-b border-[#DDE3E1]/20 pb-3">
+              <span>00:00</span>
+              <span>03:00</span>
+              <span>06:00</span>
+              <span>09:00</span>
+              <span>12:00</span>
+              <span>15:00</span>
+              <span>18:00</span>
+              <span>21:00</span>
+              <span>24:00</span>
+            </div>
 
-                  {/* Render Booked Blocks */}
-                  {bookings.map(b => {
-                    const bStart = new Date(b.startAt);
-                    const bEnd = new Date(b.endAt);
-                    const left = Math.max(0, (bStart.getTime() - timelineStart.getTime()) / (7 * 24 * 3600 * 1000) * 100);
-                    const right = Math.min(100, (bEnd.getTime() - timelineStart.getTime()) / (7 * 24 * 3600 * 1000) * 100);
-                    const width = right - left;
-                    if (width <= 0 || left >= 100 || right <= 0) return null;
-
-                    return (
-                      <div 
-                        key={b.id} 
-                        className="absolute h-9 top-2 rounded-lg bg-[#10201E]/5 border border-[#DDE3E1] px-2 flex items-center justify-between text-[#10201E] text-[10px] overflow-hidden"
-                        style={{ left: `${left}%`, width: `${width}%` }}
-                        title={`Booked: ${format(bStart, 'dd MMM HH:mm')} - ${format(bEnd, 'dd MMM HH:mm')}`}
-                      >
-                        <span className="font-bold text-[#667572] truncate">BOOKED</span>
-                        <span className="font-mono text-[9px] opacity-75 hidden sm:inline">{format(bStart, 'HH:mm')}–{format(bEnd, 'HH:mm')}</span>
-                      </div>
-                    );
-                  })}
-
-                  {/* Render Selected Preview block (teal or red conflict) */}
-                  {showSelectionOnTimeline && (
-                    <div 
-                      className={`absolute h-9 bottom-2 rounded-lg border px-2 flex items-center justify-between text-[10px] z-10 transition-all ${
-                        conflict 
-                          ? "bg-red-50 border-red-400 text-red-700 animate-pulse" 
-                          : "bg-[#0f766e]/10 border-[#0f766e] text-[#0f766e]"
-                      }`}
-                      style={{ left: `${selLeft}%`, width: `${selWidth}%` }}
-                    >
-                      <span className="font-bold truncate">{conflict ? "CONFLICT" : "SELECTED RANGE"}</span>
-                      <span className="font-mono text-[9px] opacity-90 hidden sm:inline">{format(sAt, 'HH:mm')}–{format(eAt, 'HH:mm')}</span>
-                    </div>
-                  )}
-
-                  {/* Now Indicator line */}
-                  {showNow && (
-                    <div className="absolute top-0 bottom-0 border-l-2 border-[#0f766e] z-20 pointer-events-none flex flex-col justify-start items-center" style={{ left: `${nowPct}%` }}>
-                      <span className="bg-[#0f766e] text-white text-[8px] px-1 py-0.2 rounded font-bold tracking-wider -mt-3.5 shadow-sm">NOW</span>
-                    </div>
-                  )}
-                </div>
-
-                {/* Sub-Legend */}
-                <div className="flex items-center gap-4 px-4 mt-2 text-[10px] font-bold text-[#667572]">
-                  <div className="flex items-center gap-1.5"><div className="size-2 rounded-full bg-[#f4f7f6] border border-[#DDE3E1]"></div> AVAILABLE</div>
-                  <div className="flex items-center gap-1.5"><div className="size-2 rounded-full bg-[#10201E]/5 border border-[#DDE3E1]"></div> BOOKED</div>
-                  <div className="flex items-center gap-1.5"><div className="size-2 rounded-full bg-[#0f766e]"></div> SELECTED</div>
-                  {conflict && <div className="flex items-center gap-1.5"><div className="size-2 rounded bg-red-400"></div> CONFLICT</div>}
-                </div>
-
-              </div>
+            {/* Legend */}
+            <div className="flex items-center gap-4 mt-3 text-[10px] font-bold text-[#667572] font-sans">
+              <div className="flex items-center gap-1.5"><div className="size-2 rounded-full bg-[#f4f7f6] border border-[#DDE3E1]"></div> AVAILABLE</div>
+              <div className="flex items-center gap-1.5"><div className="size-2 rounded-full bg-[#10201E]/5 border border-[#DDE3E1]"></div> BOOKED</div>
+              <div className="flex items-center gap-1.5"><div className="size-2 rounded-full bg-[#0f766e]"></div> SELECTED</div>
+              {conflict && <div className="flex items-center gap-1.5"><div className="size-2 rounded bg-red-400"></div> CONFLICT</div>}
             </div>
           </div>
 
           {/* BOOKING INPUT CONTROLS */}
           <div className="flex flex-col gap-5 bg-white rounded-xl border border-[#DDE3E1] p-5 shadow-[0_2px_10px_rgba(0,0,0,0.01)]">
-            <h3 className="text-[15px] font-bold text-[#10201E]">Book This Resource</h3>
+            <h3 className="text-[15px] font-bold text-[#10201E] font-sans">Book This Resource</h3>
             
             <div className="flex flex-col lg:flex-row gap-4 lg:items-end w-full">
               <div className="flex flex-col gap-1 w-full lg:flex-1">
-                <span className="text-[10px] font-bold text-[#667572] uppercase tracking-wider">From Date</span>
-                <Input 
-                  type="date" 
-                  value={format(fromDate, 'yyyy-MM-dd')} 
-                  onChange={e => {
-                    const d = new Date(e.target.value);
-                    setFromDate(d);
-                    setVerifiedRange(null);
-                  }} 
-                  className="bg-white border border-[#DDE3E1] h-11 rounded-lg text-[#10201E] text-[13px]" 
-                />
-              </div>
-              <div className="flex flex-col gap-1 w-full lg:w-[120px]">
-                <span className="text-[10px] font-bold text-[#667572] uppercase tracking-wider">From Time</span>
+                <span className="text-[10px] font-bold text-[#667572] uppercase tracking-wider font-sans">From Time</span>
                 <Input 
                   type="time" 
                   value={fromTime} 
@@ -424,27 +391,14 @@ export default function BookingsPage() {
                     setFromTime(e.target.value);
                     setVerifiedRange(null);
                   }} 
-                  className="bg-white border border-[#DDE3E1] h-11 rounded-lg text-[#10201E] text-[13px]" 
+                  className="bg-white border border-[#DDE3E1] h-11 rounded-lg text-[#10201E] text-[13px] font-sans" 
                 />
               </div>
 
               <div className="hidden lg:block text-[#667572] pb-3 text-lg">&rarr;</div>
 
               <div className="flex flex-col gap-1 w-full lg:flex-1">
-                <span className="text-[10px] font-bold text-[#667572] uppercase tracking-wider">To Date</span>
-                <Input 
-                  type="date" 
-                  value={format(toDate, 'yyyy-MM-dd')} 
-                  onChange={e => {
-                    const d = new Date(e.target.value);
-                    setToDate(d);
-                    setVerifiedRange(null);
-                  }} 
-                  className="bg-white border border-[#DDE3E1] h-11 rounded-lg text-[#10201E] text-[13px]" 
-                />
-              </div>
-              <div className="flex flex-col gap-1 w-full lg:w-[120px]">
-                <span className="text-[10px] font-bold text-[#667572] uppercase tracking-wider">To Time</span>
+                <span className="text-[10px] font-bold text-[#667572] uppercase tracking-wider font-sans">To Time</span>
                 <Input 
                   type="time" 
                   value={toTime} 
@@ -452,53 +406,53 @@ export default function BookingsPage() {
                     setToTime(e.target.value);
                     setVerifiedRange(null);
                   }} 
-                  className="bg-white border border-[#DDE3E1] h-11 rounded-lg text-[#10201E] text-[13px]" 
+                  className="bg-white border border-[#DDE3E1] h-11 rounded-lg text-[#10201E] text-[13px] font-sans" 
                 />
               </div>
 
               <Button 
                 onClick={handleCheckRange} 
-                className="h-11 w-full lg:w-auto px-6 bg-[#061614] hover:bg-[#061614]/90 text-white rounded-lg text-[13px] font-bold"
+                className="h-11 w-full lg:w-auto px-6 bg-[#061614] hover:bg-[#061614]/90 text-white rounded-lg text-[13px] font-bold font-sans"
               >
-                Check Range
+                Check Availability
               </Button>
             </div>
 
             {/* RESULTS STATE BANNERS */}
             {conflict && (
-              <div className="mt-2 p-4 rounded-lg bg-red-50 border border-red-200 text-red-800 flex flex-col md:flex-row md:items-center justify-between gap-3 animate-in fade-in">
+              <div className="mt-2 p-4 rounded-lg bg-red-50 border border-red-200 text-red-800 flex flex-col md:flex-row md:items-center justify-between gap-3 animate-in fade-in font-sans">
                 <div className="flex flex-col gap-0.5">
                   <div className="flex items-center gap-1.5 font-bold text-[14px]">
-                    <span>⚠</span> RESOURCE UNAVAILABLE
+                    <span>⚠</span> Resource unavailable
                   </div>
                   <p className="text-[13px]">Your selected period overlaps with an existing booking.</p>
-                  <p className="text-[12px] font-bold text-red-900 mt-1">
-                    Conflict: {format(new Date(conflict.startAt), 'dd MMM, hh:mm a')} &rarr; {format(new Date(conflict.endAt), 'dd MMM, hh:mm a')}
+                  <p className="text-[12px] font-bold text-red-950 mt-1">
+                    Conflict: {format(new Date(conflict.startAt), 'hh:mm a')} &rarr; {format(new Date(conflict.endAt), 'hh:mm a')}
                   </p>
                 </div>
                 <Button 
                   onClick={() => { setConflict(null); }} 
-                  className="h-9 px-4 bg-red-800 hover:bg-red-900 text-white rounded-lg text-[12px] font-bold self-start md:self-center"
+                  className="h-9 px-4 bg-red-800 hover:bg-red-900 text-white rounded-lg text-[12px] font-bold self-start md:self-center font-sans"
                 >
-                  Change Time
+                  Choose Another Time
                 </Button>
               </div>
             )}
 
             {verifiedRange && (
-              <div className="mt-2 p-4 rounded-lg bg-[#0f766e]/5 border border-[#0f766e]/20 text-[#0f766e] flex flex-col md:flex-row md:items-center justify-between gap-3 animate-in fade-in">
+              <div className="mt-2 p-4 rounded-lg bg-[#0f766e]/5 border border-[#0f766e]/20 text-[#0f766e] flex flex-col md:flex-row md:items-center justify-between gap-3 animate-in fade-in font-sans">
                 <div className="flex flex-col gap-0.5">
                   <div className="flex items-center gap-1.5 font-bold text-[14px]">
-                    <span>✓</span> RESOURCE AVAILABLE
+                    <span>✓</span> Resource available
                   </div>
                   <p className="text-[13px] opacity-90">{selectedResource.name} is available for the complete selected period.</p>
                   <p className="text-[12px] font-bold text-[#10201E] mt-1">
-                    Requested: {format(verifiedRange.startAt, 'dd MMM, hh:mm a')} &rarr; {format(verifiedRange.endAt, 'dd MMM, hh:mm a')}
+                    Requested: {format(verifiedRange.startAt, 'hh:mm a')} &rarr; {format(verifiedRange.endAt, 'hh:mm a')} on {format(selectedDate, 'dd MMM yyyy')}
                   </p>
                 </div>
                 <Button 
                   onClick={handleConfirmBooking} 
-                  className="h-9 px-5 bg-[#0f766e] hover:bg-[#0f766e]/90 text-white rounded-lg text-[12px] font-bold self-start md:self-center"
+                  className="h-9 px-5 bg-[#0f766e] hover:bg-[#0f766e]/90 text-white rounded-lg text-[12px] font-bold self-start md:self-center font-sans"
                 >
                   Confirm Booking
                 </Button>
@@ -506,7 +460,7 @@ export default function BookingsPage() {
             )}
 
             {success && (
-              <div className="mt-2 p-4 rounded-lg bg-[#0f766e]/10 border border-[#0f766e]/20 text-[#0f766e] animate-in fade-in">
+              <div className="mt-2 p-4 rounded-lg bg-[#0f766e]/10 border border-[#0f766e]/20 text-[#0f766e] animate-in fade-in font-sans">
                 <div className="flex items-center gap-1.5 font-bold text-[14px]">
                   <span>✓</span> BOOKING CONFIRMED
                 </div>

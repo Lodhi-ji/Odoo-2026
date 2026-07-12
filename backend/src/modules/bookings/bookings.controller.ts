@@ -21,15 +21,19 @@ export const bookingsController = {
     if (!resourceId || !startAt || !endAt) {
       throw new AppError(400, "Missing resourceId, startAt, or endAt body fields");
     }
-    // Hardcode user for mock purposes, in real app comes from auth token
-    const result = bookingsService.createBooking(resourceId, startAt, endAt, "Priya Shah");
-    
-    if (!result.success) {
-      res.status(409).json({ message: "Overlap detected", conflict: result.conflict });
-      return;
+    try {
+      // Hardcode user for mock purposes, in real app comes from auth token
+      const result = bookingsService.createBooking(resourceId, startAt, endAt, "Priya Shah");
+      
+      if (!result.success) {
+        res.status(409).json({ message: "Overlap detected", conflict: result.conflict });
+        return;
+      }
+      
+      res.status(201).json(result.booking);
+    } catch (err: any) {
+      throw new AppError(400, err.message || "Failed to create booking");
     }
-    
-    res.status(201).json(result.booking);
   },
 
   list: ni("GET /bookings"),
