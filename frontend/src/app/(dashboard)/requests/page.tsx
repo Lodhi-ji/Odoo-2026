@@ -31,6 +31,9 @@ export default function RequestsApprovalsPage() {
         <KpiCard 
           label="REJECTED" 
           value="3" 
+          trend="neutral"
+          trendValue="0"
+          comparisonText="vs yesterday"
         />
         <KpiCard 
           label="AVG RESPONSE TIME" 

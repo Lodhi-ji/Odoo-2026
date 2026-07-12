@@ -209,6 +209,7 @@ export function ReturnRequestsTab() {
                 </TableCell>
                 <TableCell className="px-5 text-right" onClick={(e) => e.stopPropagation()}>
                   <DropdownMenu>
+                    {/* @ts-expect-error - asChild type mismatch in this version */}
                     <DropdownMenuTrigger asChild>
                       <Button variant="ghost" className="size-8 p-0 hover:bg-[#10201E]/5">
                         <MoreVertical className="size-4 text-[#667572]" />
