@@ -1,9 +1,39 @@
 "use client";
 
 import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { AppSidebar } from "@/components/layout/app-sidebar";
-import { useAuth } from "@/lib/auth";
+import { useAuth, type Role } from "@/lib/auth";
+
+const EMPLOYEE_ALLOWED = new Set([
+  "/my-assets",
+  "/request-asset",
+  "/maintenance",
+  "/notifications",
+]);
+
+const DEPARTMENT_HEAD_ALLOWED = new Set([
+  "/request-asset",
+  "/assets",
+  "/team-history",
+  "/requests",
+  "/bookings",
+  "/notifications",
+]);
+
+const ROLE_HOME: Record<Role, string> = {
+  EMPLOYEE: "/my-assets",
+  DEPARTMENT_HEAD: "/request-asset",
+  ASSET_MANAGER: "/dashboard",
+  ADMIN: "/dashboard",
+};
+
+function isAllowed(pathname: string, allowed: Set<string>) {
+  return (
+    allowed.has(pathname) ||
+    [...allowed].some((p) => pathname.startsWith(p + "/"))
+  );
+}
 
 export default function DashboardLayout({
   children,
@@ -12,15 +42,42 @@ export default function DashboardLayout({
 }) {
   const { user, loading } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
 
   useEffect(() => {
-    if (!loading && !user) {
+    if (loading) return;
+    if (!user) {
       router.replace("/login");
+      return;
     }
-  }, [user, loading, router]);
 
-  // Show nothing while checking auth (avoids flash of protected content)
+    if (user.role === "EMPLOYEE" && !isAllowed(pathname, EMPLOYEE_ALLOWED)) {
+      router.replace(ROLE_HOME.EMPLOYEE);
+      return;
+    }
+
+    if (
+      user.role === "DEPARTMENT_HEAD" &&
+      !isAllowed(pathname, DEPARTMENT_HEAD_ALLOWED)
+    ) {
+      router.replace(ROLE_HOME.DEPARTMENT_HEAD);
+    }
+  }, [user, loading, pathname, router]);
+
   if (loading || !user) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F4F7F6]">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#0B302A] border-t-[#4DE3B1]" />
+      </div>
+    );
+  }
+
+  const blocked =
+    (user.role === "EMPLOYEE" && !isAllowed(pathname, EMPLOYEE_ALLOWED)) ||
+    (user.role === "DEPARTMENT_HEAD" &&
+      !isAllowed(pathname, DEPARTMENT_HEAD_ALLOWED));
+
+  if (blocked) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F4F7F6]">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#0B302A] border-t-[#4DE3B1]" />

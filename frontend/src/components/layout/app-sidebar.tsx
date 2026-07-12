@@ -15,97 +15,149 @@ import {
   LogOut,
   Undo2,
   Inbox,
+  PackagePlus,
+  Briefcase,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth, type Role } from "@/lib/auth";
-
-// ─── Nav link definitions with RBAC visibility ────────────────────────────────
 
 type NavLink = {
   href: string;
   label: string;
   icon: React.ElementType;
-  roles: Role[]; // which roles can see this link
-  badge?: React.ReactNode;
+  roles: Role[];
 };
 
-const ALL_ROLES: Role[] = ["ADMIN", "ASSET_MANAGER", "DEPARTMENT_HEAD", "EMPLOYEE"];
+/** Admin + Asset Manager — full operations */
+const OPS: Role[] = ["ADMIN", "ASSET_MANAGER"];
 
 const NAV_LINKS: NavLink[] = [
+  // Employee portal
   {
-    href: "/dashboard",
-    label: "Dashboard",
-    icon: LayoutDashboard,
-    roles: ALL_ROLES,
+    href: "/my-assets",
+    label: "My Assets",
+    icon: Briefcase,
+    roles: ["EMPLOYEE"],
   },
   {
-    href: "/requests",
-    label: "Requests",
-    icon: Inbox,
-    roles: ALL_ROLES,
-    badge: (
-      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#f59e0b] font-[family-name:var(--font-inter)] text-[10px] font-bold text-white">
-        7
-      </span>
-    ),
-  },
-  {
-    href: "/org",
-    label: "Organization",
-    icon: Building2,
-    roles: ["ADMIN"], // only admin
-  },
-  {
-    href: "/assets",
-    label: "Assets",
-    icon: Package,
-    roles: ["ADMIN", "ASSET_MANAGER", "DEPARTMENT_HEAD"], // not employee
-  },
-  {
-    href: "/allocations",
-    label: "Allocations",
-    icon: ArrowLeftRight,
-    roles: ALL_ROLES,
-  },
-  {
-    href: "/bookings",
-    label: "Bookings",
-    icon: CalendarDays,
-    roles: ALL_ROLES,
-  },
-  {
-    href: "/return-requests",
-    label: "Return Requests",
-    icon: Undo2,
-    roles: ALL_ROLES,
+    href: "/request-asset",
+    label: "Request Asset",
+    icon: PackagePlus,
+    roles: ["EMPLOYEE", "DEPARTMENT_HEAD"],
   },
   {
     href: "/maintenance",
     label: "Maintenance",
     icon: Wrench,
-    roles: ALL_ROLES,
-  },
-  {
-    href: "/audits",
-    label: "Audits",
-    icon: ClipboardCheck,
-    roles: ["ADMIN", "ASSET_MANAGER", "DEPARTMENT_HEAD"], // not employee
-  },
-  {
-    href: "/reports",
-    label: "Reports",
-    icon: BarChart3,
-    roles: ["ADMIN", "ASSET_MANAGER"], // not employee or dept head
+    roles: ["EMPLOYEE"],
   },
   {
     href: "/notifications",
     label: "Notifications",
     icon: Bell,
-    roles: ALL_ROLES,
+    roles: ["EMPLOYEE"],
+  },
+
+  // Department Head — focused portal
+  {
+    href: "/assets",
+    label: "Assets",
+    icon: Package,
+    roles: ["DEPARTMENT_HEAD"],
+  },
+  {
+    href: "/team-history",
+    label: "Team History",
+    icon: Briefcase,
+    roles: ["DEPARTMENT_HEAD"],
+  },
+  {
+    href: "/requests",
+    label: "Requests",
+    icon: Inbox,
+    roles: ["DEPARTMENT_HEAD"],
+  },
+  {
+    href: "/bookings",
+    label: "Bookings",
+    icon: CalendarDays,
+    roles: ["DEPARTMENT_HEAD"],
+  },
+  {
+    href: "/notifications",
+    label: "Notifications",
+    icon: Bell,
+    roles: ["DEPARTMENT_HEAD"],
+  },
+
+  // Admin / Asset Manager — full staff portal
+  {
+    href: "/dashboard",
+    label: "Dashboard",
+    icon: LayoutDashboard,
+    roles: OPS,
+  },
+  {
+    href: "/requests",
+    label: "Requests",
+    icon: Inbox,
+    roles: OPS,
+  },
+  {
+    href: "/org",
+    label: "Organization",
+    icon: Building2,
+    roles: ["ADMIN"],
+  },
+  {
+    href: "/assets",
+    label: "Assets",
+    icon: Package,
+    roles: OPS,
+  },
+  {
+    href: "/allocations",
+    label: "Allocations",
+    icon: ArrowLeftRight,
+    roles: OPS,
+  },
+  {
+    href: "/bookings",
+    label: "Bookings",
+    icon: CalendarDays,
+    roles: OPS,
+  },
+  {
+    href: "/return-requests",
+    label: "Return Requests",
+    icon: Undo2,
+    roles: OPS,
+  },
+  {
+    href: "/maintenance",
+    label: "Maintenance",
+    icon: Wrench,
+    roles: OPS,
+  },
+  {
+    href: "/audits",
+    label: "Audits",
+    icon: ClipboardCheck,
+    roles: OPS,
+  },
+  {
+    href: "/reports",
+    label: "Reports",
+    icon: BarChart3,
+    roles: OPS,
+  },
+  {
+    href: "/notifications",
+    label: "Notifications",
+    icon: Bell,
+    roles: OPS,
   },
 ];
-
-// ─── Role display label ───────────────────────────────────────────────────────
 
 const ROLE_LABELS: Record<Role, string> = {
   ADMIN: "Admin",
@@ -114,19 +166,21 @@ const ROLE_LABELS: Record<Role, string> = {
   EMPLOYEE: "Employee",
 };
 
-// ─── Component ────────────────────────────────────────────────────────────────
+function homeForRole(role: Role | undefined) {
+  if (role === "EMPLOYEE") return "/my-assets";
+  if (role === "DEPARTMENT_HEAD") return "/request-asset";
+  return "/dashboard";
+}
 
 export function AppSidebar() {
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout } = useAuth();
 
-  // Filter links by current user's role (show all if no user yet)
   const visibleLinks = NAV_LINKS.filter(
-    (link) => !user || link.roles.includes(user.role)
+    (link) => !user || link.roles.includes(user.role),
   );
 
-  // Avatar initials
   const initials = user
     ? user.name
         .split(" ")
@@ -143,9 +197,8 @@ export function AppSidebar() {
 
   return (
     <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col border-r border-[#10201e]/10 bg-[#061614] text-teal-50">
-      {/* Brand */}
       <div className="border-b border-white/5 px-5 py-6">
-        <Link href="/" className="block">
+        <Link href={homeForRole(user?.role)} className="block">
           <p className="font-[family-name:var(--font-inter)] text-xl font-bold tracking-tight text-white">
             AssetFlow
           </p>
@@ -155,7 +208,6 @@ export function AppSidebar() {
         </Link>
       </div>
 
-      {/* Nav */}
       <nav className="flex flex-1 flex-col gap-1 p-3">
         {visibleLinks.map((link) => {
           const Icon = link.icon;
@@ -163,51 +215,49 @@ export function AppSidebar() {
             pathname === link.href || pathname.startsWith(link.href + "/");
           return (
             <Link
-              key={link.href}
+              key={`${link.href}-${link.label}-${link.roles.join(",")}`}
               href={link.href}
               className={cn(
                 "flex items-center gap-3 rounded-md px-3 py-3 font-[family-name:var(--font-inter)] text-[14px] font-medium transition-colors",
                 active
                   ? "bg-[#0B302A] text-white"
-                  : "text-[#667572] hover:bg-white/5 hover:text-white"
+                  : "text-[#667572] hover:bg-white/5 hover:text-white",
               )}
             >
               <div className="flex items-center gap-3">
                 <Icon
                   className={cn(
                     "size-[18px] shrink-0",
-                    active ? "text-[#4DE3B1]" : "opacity-70"
+                    active ? "text-[#4DE3B1]" : "opacity-70",
                   )}
                 />
                 {link.label}
               </div>
-              {link.badge && (
-                <div className="ml-auto flex items-center">
-                  {link.badge}
-                </div>
-              )}
             </Link>
           );
         })}
       </nav>
 
-      {/* User info + logout */}
-      <div className="border-t border-white/5 p-4 space-y-3">
+      <div className="space-y-3 border-t border-white/5 p-4">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0B302A] font-[family-name:var(--font-inter)] text-sm font-semibold text-[#4DE3B1]">
             {initials}
           </div>
-          <div className="flex flex-col min-w-0">
+          <div className="flex min-w-0 flex-col">
             <span className="truncate font-[family-name:var(--font-inter)] text-[14px] font-semibold text-white">
               {user?.name ?? "Loading…"}
             </span>
             <span className="truncate font-[family-name:var(--font-inter)] text-[12px] text-[#667572]">
               {user ? ROLE_LABELS[user.role] : "—"}
             </span>
+            {user?.departmentName ? (
+              <span className="truncate font-[family-name:var(--font-inter)] text-[11px] text-[#667572]/80">
+                {user.departmentName}
+              </span>
+            ) : null}
           </div>
         </div>
 
-        {/* Logout button */}
         <button
           onClick={handleLogout}
           className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-[13px] font-medium text-[#667572] transition-colors hover:bg-white/5 hover:text-red-400"

@@ -4,12 +4,7 @@
 
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
 
-const data = [
-  { category: "Electronics", count: 42 },
-  { category: "Vehicles", count: 27 },
-  { category: "Furniture", count: 18 },
-  { category: "Equipment", count: 12 },
-];
+type Row = { category: string; count: number };
 
 const CustomTooltip = ({ active, payload, label }: { active?: boolean, payload?: any[], label?: string }) => {
   if (active && payload && payload.length) {
@@ -25,7 +20,15 @@ const CustomTooltip = ({ active, payload, label }: { active?: boolean, payload?:
   return null;
 };
 
-export function MaintenanceCategoryChart() {
+export function MaintenanceCategoryChart({ data = [] }: { data?: Row[] }) {
+  if (data.length === 0) {
+    return (
+      <div className="flex h-[250px] items-center justify-center text-sm text-[#667572]">
+        No maintenance data
+      </div>
+    );
+  }
+
   return (
     <div className="h-[250px] w-full">
       <ResponsiveContainer width="100%" height="100%">
@@ -34,10 +37,7 @@ export function MaintenanceCategoryChart() {
           layout="vertical"
           margin={{ top: 0, right: 30, left: 0, bottom: 0 }}
         >
-          <XAxis 
-            type="number" 
-            hide
-          />
+          <XAxis type="number" hide />
           <YAxis 
             dataKey="category" 
             type="category" 
@@ -48,7 +48,7 @@ export function MaintenanceCategoryChart() {
           />
           <Tooltip content={<CustomTooltip />} cursor={{ fill: '#f4f7f6' }} />
           <Bar dataKey="count" radius={[0, 4, 4, 0]} barSize={24} label={{ position: 'right', fill: '#667572', fontSize: 12, fontFamily: 'var(--font-inter)' }}>
-            {data.map((entry, index) => (
+            {data.map((_, index) => (
               <Cell key={`cell-${index}`} fill="#f59e0b" />
             ))}
           </Bar>

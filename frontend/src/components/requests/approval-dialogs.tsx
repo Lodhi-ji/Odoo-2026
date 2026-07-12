@@ -13,27 +13,30 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
 
 interface ApproveDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   request: any;
-  onSuccess: () => void;
+  onSuccess: () => void | Promise<void>;
 }
 
 export function ApproveDialog({ open, onOpenChange, request, onSuccess }: ApproveDialogProps) {
   const [loading, setLoading] = useState(false);
   const [note, setNote] = useState("");
 
-  const handleApprove = () => {
+  const handleApprove = async () => {
     setLoading(true);
-    // Simulate API call
-    setTimeout(() => {
-      setLoading(false);
-      onSuccess();
+    try {
+      await onSuccess();
       onOpenChange(false);
       setNote("");
-    }, 800);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Approval failed");
+    } finally {
+      setLoading(false);
+    }
   };
 
   if (!request) return null;
@@ -44,7 +47,7 @@ export function ApproveDialog({ open, onOpenChange, request, onSuccess }: Approv
         <DialogHeader>
           <DialogTitle className="font-[family-name:var(--font-inter)] text-lg font-bold text-[#10201E]">Approve Request?</DialogTitle>
           <DialogDescription className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">
-            Confirm approval of {request.type.toLowerCase()} request {request.id} for {request.asset}.
+            Confirm approval of {request.type.toLowerCase()} request for {request.asset}.
           </DialogDescription>
         </DialogHeader>
         
@@ -71,7 +74,7 @@ export function ApproveDialog({ open, onOpenChange, request, onSuccess }: Approv
             Cancel
           </Button>
           <Button 
-            onClick={handleApprove} 
+            onClick={() => void handleApprove()} 
             disabled={loading}
             className="bg-[#0f766e] font-[family-name:var(--font-inter)] text-[13px] font-semibold text-white hover:bg-[#0f766e]/90"
           >
@@ -88,22 +91,28 @@ interface RejectDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   request: any;
-  onSuccess: () => void;
+  onSuccess: () => void | Promise<void>;
 }
 
 export function RejectDialog({ open, onOpenChange, request, onSuccess }: RejectDialogProps) {
   const [loading, setLoading] = useState(false);
   const [reason, setReason] = useState("");
 
-  const handleReject = () => {
+  const handleReject = async () => {
+    if (!reason.trim()) {
+      toast.error("Rejection reason is required");
+      return;
+    }
     setLoading(true);
-    // Simulate API call
-    setTimeout(() => {
-      setLoading(false);
-      onSuccess();
+    try {
+      await onSuccess();
       onOpenChange(false);
       setReason("");
-    }, 800);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Rejection failed");
+    } finally {
+      setLoading(false);
+    }
   };
 
   if (!request) return null;
@@ -114,7 +123,7 @@ export function RejectDialog({ open, onOpenChange, request, onSuccess }: RejectD
         <DialogHeader>
           <DialogTitle className="font-[family-name:var(--font-inter)] text-lg font-bold text-[#10201E]">Reject Request</DialogTitle>
           <DialogDescription className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">
-            You are rejecting {request.type.toLowerCase()} request {request.id}.
+            You are rejecting {request.type.toLowerCase()} request for {request.asset}.
           </DialogDescription>
         </DialogHeader>
         
@@ -141,7 +150,7 @@ export function RejectDialog({ open, onOpenChange, request, onSuccess }: RejectD
             Cancel
           </Button>
           <Button 
-            onClick={handleReject} 
+            onClick={() => void handleReject()} 
             disabled={loading || reason.trim().length === 0}
             className="bg-[#ef4444] font-[family-name:var(--font-inter)] text-[13px] font-semibold text-white hover:bg-[#ef4444]/90"
           >

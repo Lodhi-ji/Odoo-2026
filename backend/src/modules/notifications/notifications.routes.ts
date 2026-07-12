@@ -1,33 +1,31 @@
 import { Router } from "express";
-import { stubHandler } from "../../shared/utils/stub.js";
+import { notificationsController } from "./notifications.controller.js";
+import { authMiddleware } from "../../middleware/auth.middleware.js";
+import { requireRole } from "../../middleware/rbac.middleware.js";
 
 export const notificationsRouter = Router();
 
 notificationsRouter.get("/health", (_req, res) => {
-  res.json({ module: "notifications", status: "skeleton" });
+  res.json({ module: "notifications", status: "implemented" });
 });
 
-notificationsRouter.get(
-  "/",
-  stubHandler("GET", "/api/notifications", {
-    rules: ["own user only"],
-    query: { unreadOnly: "boolean?" },
-  }),
-);
-
-notificationsRouter.patch(
-  "/:id/read",
-  stubHandler("PATCH", "/api/notifications/:id/read"),
-);
+notificationsRouter.get("/", authMiddleware, notificationsController.list);
 
 notificationsRouter.post(
   "/read-all",
-  stubHandler("POST", "/api/notifications/read-all"),
+  authMiddleware,
+  notificationsController.markAllRead,
 );
 
 notificationsRouter.get(
   "/activity",
-  stubHandler("GET", "/api/notifications/activity", {
-    auth: "ADMIN | ASSET_MANAGER",
-  }),
+  authMiddleware,
+  requireRole("ADMIN", "ASSET_MANAGER"),
+  notificationsController.activity,
+);
+
+notificationsRouter.patch(
+  "/:id/read",
+  authMiddleware,
+  notificationsController.markRead,
 );

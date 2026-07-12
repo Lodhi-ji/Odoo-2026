@@ -4,21 +4,13 @@
 
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 
-const data = [
-  { name: "Jan", utilization: 58, allocated: 96 },
-  { name: "Feb", utilization: 63, allocated: 104 },
-  { name: "Mar", utilization: 61, allocated: 101 },
-  { name: "Apr", utilization: 69, allocated: 114 },
-  { name: "May", utilization: 72, allocated: 119 },
-  { name: "Jun", utilization: 78, allocated: 129 },
-  { name: "Jul", utilization: 74, allocated: 128 },
-];
+type Point = { name: string; utilization: number; allocated: number };
 
 const CustomTooltip = ({ active, payload, label }: { active?: boolean, payload?: any[], label?: string }) => {
   if (active && payload && payload.length) {
     return (
       <div className="rounded-xl border border-[#10201E]/10 bg-white p-3 shadow-sm">
-        <p className="mb-2 font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-wider text-[#667572]">{label} 2026</p>
+        <p className="mb-2 font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-wider text-[#667572]">{label}</p>
         <div className="flex flex-col gap-1">
           <p className="font-[family-name:var(--font-inter)] text-[14px] text-[#10201E]">
             Utilization: <span className="font-semibold">{payload[0].value}%</span>
@@ -33,7 +25,15 @@ const CustomTooltip = ({ active, payload, label }: { active?: boolean, payload?:
   return null;
 };
 
-export function UtilizationChart() {
+export function UtilizationChart({ data = [] }: { data?: Point[] }) {
+  if (data.length === 0) {
+    return (
+      <div className="flex h-[300px] w-full items-center justify-center text-sm text-[#667572]">
+        No utilization data
+      </div>
+    );
+  }
+
   return (
     <div className="h-[300px] w-full">
       <ResponsiveContainer width="100%" height="100%">

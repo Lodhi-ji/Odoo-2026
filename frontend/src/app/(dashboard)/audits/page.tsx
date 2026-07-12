@@ -1,8 +1,6 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
-
 "use client";
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Search, MoreHorizontal, FilePlus2, Check, AlertTriangle, X, ShieldAlert } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatusBadge } from "@/components/status-badge";
@@ -43,33 +41,112 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { mockAssets } from "@/lib/mock-data";
+import { api } from "@/lib/api";
+import { formatDate } from "@/lib/utils";
+import { toast } from "sonner";
 
-// Extended mock assets data to reflect verification states
-const verificationAssets = mockAssets.slice(0, 4).map((a, i) => {
-  let status = "NOT VERIFIED";
-  let holder = i === 1 ? "Mohan Manager" : "Priya Shah";
-  
-  if (i === 0) status = "VERIFIED";
-  if (i === 2) {
-    status = "MISSING";
-    holder = "—";
-  }
-  if (i === 3) {
-    status = "DAMAGED";
-    holder = "—";
-  }
+type AuditCycle = {
+  id: string;
+  title: string;
+  status: string;
+  location: string | null;
+  startDate: string;
+  endDate: string;
+  department?: { id: string; name: string } | null;
+  createdBy?: { id: string; name: string } | null;
+  _count?: { lines: number; auditors: number };
+};
 
-  return { ...a, vStatus: status, vHolder: holder };
-});
+type AuditLine = {
+  id: string;
+  result: "VERIFIED" | "MISSING" | "DAMAGED" | null;
+  notes: string | null;
+  asset: {
+    id: string;
+    assetTag: string;
+    name: string;
+    location: string | null;
+    status: string;
+  };
+  markedBy?: { id: string; name: string } | null;
+};
+
+type AuditDetail = {
+  cycle: AuditCycle;
+  lines: AuditLine[];
+};
+
+function lineStatus(result: AuditLine["result"]) {
+  if (!result) return "NOT VERIFIED";
+  return result;
+}
 
 export default function AuditsPage() {
+  const [cycles, setCycles] = useState<AuditCycle[]>([]);
+  const [detail, setDetail] = useState<AuditDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [activeCycleId, setActiveCycleId] = useState<string | null>(null);
+
+  const loadCycles = useCallback(async () => {
+    setLoading(true);
+    try {
+      const list = await api<AuditCycle[]>("/audits");
+      setCycles(list);
+      const open = list.find((c) => c.status === "OPEN") ?? list[0] ?? null;
+      setActiveCycleId(open?.id ?? null);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to load audits");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadCycles();
+  }, [loadCycles]);
+
+  useEffect(() => {
+    if (!activeCycleId) {
+      setDetail(null);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const data = await api<AuditDetail>(`/audits/${activeCycleId}`);
+        if (!cancelled) setDetail(data);
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Failed to load audit detail");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCycleId]);
+
+  const lines = detail?.lines ?? [];
+  const verified = lines.filter((l) => l.result === "VERIFIED").length;
+  const discrepancies = lines.filter(
+    (l) => l.result === "MISSING" || l.result === "DAMAGED",
+  ).length;
+  const remaining = lines.filter((l) => !l.result).length;
+  const total = lines.length;
+  const pct = total > 0 ? Math.round((verified / total) * 100) : 0;
+
+  const activeCycles = cycles.filter((c) => c.status === "OPEN");
+  const completedCycles = cycles.filter((c) => c.status === "CLOSED");
+
   const stats = [
-    { label: "Active Cycles", value: 2 },
-    { label: "Assets to Verify", value: 48 },
-    { label: "Verified", value: 31 },
-    { label: "Discrepancies", value: 4 },
+    { label: "Active Cycles", value: activeCycles.length },
+    { label: "Assets to Verify", value: total },
+    { label: "Verified", value: verified },
+    { label: "Discrepancies", value: discrepancies },
   ];
+
+  const discrepancyLines = useMemo(
+    () => lines.filter((l) => l.result === "MISSING" || l.result === "DAMAGED"),
+    [lines],
+  );
 
   return (
     <div className="flex w-full flex-col pb-10">
@@ -93,33 +170,22 @@ export default function AuditsPage() {
             
             <div className="flex-1 overflow-y-auto px-6 py-6">
               <div className="flex flex-col gap-6">
-                
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="cycle" className="font-[family-name:var(--font-inter)] text-[13px]">Cycle Name *</Label>
                   <Input id="cycle" placeholder="e.g. Q3 Floor 2 Physical Count" className="font-[family-name:var(--font-inter)] h-10 bg-white" />
                 </div>
-
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="department" className="font-[family-name:var(--font-inter)] text-[13px]">Department / Scope *</Label>
-                  <div className="relative">
-                    <Input id="department" placeholder="Engineering" className="font-[family-name:var(--font-inter)] h-10 bg-white pr-10" />
-                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-[#667572]">▼</span>
-                  </div>
+                  <Input id="department" placeholder="Engineering" className="font-[family-name:var(--font-inter)] h-10 bg-white" />
                 </div>
-
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="location" className="font-[family-name:var(--font-inter)] text-[13px]">Location (Optional)</Label>
-                  <div className="relative">
-                    <Input id="location" placeholder="Floor 2" className="font-[family-name:var(--font-inter)] h-10 bg-white pr-10" />
-                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-[#667572]">▼</span>
-                  </div>
+                  <Input id="location" placeholder="Floor 2" className="font-[family-name:var(--font-inter)] h-10 bg-white" />
                 </div>
-
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="notes" className="font-[family-name:var(--font-inter)] text-[13px]">Notes</Label>
                   <Textarea id="notes" placeholder="Quarterly physical verification..." className="font-[family-name:var(--font-inter)] min-h-[100px] resize-none bg-white" />
                 </div>
-
               </div>
             </div>
 
@@ -142,7 +208,7 @@ export default function AuditsPage() {
               {stat.label}
             </p>
             <p className="mt-1.5 font-[family-name:var(--font-inter)] text-[28px] font-semibold tracking-tight text-[#10201E] leading-none">
-              {stat.value}
+              {loading ? "—" : stat.value}
             </p>
           </div>
         ))}
@@ -171,81 +237,109 @@ export default function AuditsPage() {
             </TabsTrigger>
           </TabsList>
 
-          {/* ACTIVE AUDITS TAB */}
           <TabsContent value="active" className="mt-8 outline-none">
             <div className="mb-6 flex flex-col gap-1">
               <h2 className="font-[family-name:var(--font-inter)] text-lg font-semibold text-[#10201E]">Active Audit Cycles</h2>
               <p className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">Track ongoing verification cycles and review physical asset status.</p>
             </div>
+
+            {activeCycles.length > 1 ? (
+              <div className="mb-4 flex flex-wrap gap-2">
+                {activeCycles.map((c) => (
+                  <Button
+                    key={c.id}
+                    variant={c.id === activeCycleId ? "default" : "outline"}
+                    onClick={() => setActiveCycleId(c.id)}
+                    className="h-9 font-[family-name:var(--font-inter)] text-[13px]"
+                  >
+                    {c.title}
+                  </Button>
+                ))}
+              </div>
+            ) : null}
             
-            {/* Visual Progress Workspace */}
-            <div className="mb-10 rounded-2xl border border-[#10201E]/10 bg-white p-6 shadow-none flex flex-col gap-6">
-              <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-                <div className="flex flex-col">
-                  <h3 className="font-[family-name:var(--font-inter)] text-lg font-semibold text-[#10201E]">Q3 Floor 2 Physical Count</h3>
-                  <p className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">Engineering Department · Started 10 Jul 2026</p>
+            {detail?.cycle ? (
+              <div className="mb-10 rounded-2xl border border-[#10201E]/10 bg-white p-6 shadow-none flex flex-col gap-6">
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+                  <div className="flex flex-col">
+                    <h3 className="font-[family-name:var(--font-inter)] text-lg font-semibold text-[#10201E]">{detail.cycle.title}</h3>
+                    <p className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">
+                      {detail.cycle.department?.name ?? "All departments"} · Started {formatDate(detail.cycle.startDate)}
+                    </p>
+                  </div>
+                  
+                  <Dialog>
+                    <DialogTrigger render={<Button variant="outline" className="h-10 shrink-0 font-[family-name:var(--font-inter)] text-[13px] font-semibold text-red-600 border-red-600/20 hover:bg-red-50 hover:border-red-600/40" />}>
+                      Close Audit Cycle
+                    </DialogTrigger>
+                    <DialogContent className="sm:max-w-[425px] p-0 overflow-hidden border-[#10201E]/10 rounded-2xl">
+                      <DialogHeader className="px-6 py-5 border-b border-[#10201E]/10 bg-[#f4f7f6]/30 text-left">
+                        <DialogTitle className="font-[family-name:var(--font-inter)] text-lg font-semibold text-[#10201E]">Close Audit Cycle?</DialogTitle>
+                        <DialogDescription className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572] mt-1">
+                          Review the progress before finalizing this verification cycle.
+                        </DialogDescription>
+                      </DialogHeader>
+                      <div className="px-6 py-6 flex flex-col gap-4">
+                        <div className="flex items-center gap-3">
+                          <Check className="size-5 text-[#0B302A]" />
+                          <span className="font-[family-name:var(--font-inter)] text-[14px] text-[#10201E]">
+                            <strong>{verified} of {total}</strong> assets have been verified.
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <ShieldAlert className="size-5 text-[#667572]" />
+                          <span className="font-[family-name:var(--font-inter)] text-[14px] text-[#10201E]">
+                            <strong>{remaining}</strong> assets remain unverified.
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <AlertTriangle className="size-5 text-amber-600" />
+                          <span className="font-[family-name:var(--font-inter)] text-[14px] text-[#10201E]">
+                            <strong>{discrepancies}</strong> discrepancies were discovered.
+                          </span>
+                        </div>
+                      </div>
+                      <DialogFooter className="px-6 py-4 border-t border-[#10201E]/10">
+                        <Button variant="outline" className="h-10 font-[family-name:var(--font-inter)] text-[13px] font-semibold border-[#10201E]/10">Cancel</Button>
+                        <Button className="h-10 bg-red-600 hover:bg-red-700 text-white font-[family-name:var(--font-inter)] text-[13px] font-semibold">Close & Generate Report</Button>
+                      </DialogFooter>
+                    </DialogContent>
+                  </Dialog>
                 </div>
                 
-                <Dialog>
-                  <DialogTrigger render={<Button variant="outline" className="h-10 shrink-0 font-[family-name:var(--font-inter)] text-[13px] font-semibold text-red-600 border-red-600/20 hover:bg-red-50 hover:border-red-600/40" />}>
-                    Close Audit Cycle
-                  </DialogTrigger>
-                  <DialogContent className="sm:max-w-[425px] p-0 overflow-hidden border-[#10201E]/10 rounded-2xl">
-                    <DialogHeader className="px-6 py-5 border-b border-[#10201E]/10 bg-[#f4f7f6]/30 text-left">
-                      <DialogTitle className="font-[family-name:var(--font-inter)] text-lg font-semibold text-[#10201E]">Close Audit Cycle?</DialogTitle>
-                      <DialogDescription className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572] mt-1">
-                        Review the progress before finalizing this verification cycle.
-                      </DialogDescription>
-                    </DialogHeader>
-                    <div className="px-6 py-6 flex flex-col gap-4">
-                      <div className="flex items-center gap-3">
-                        <Check className="size-5 text-[#0B302A]" />
-                        <span className="font-[family-name:var(--font-inter)] text-[14px] text-[#10201E]"><strong>31 of 48</strong> assets have been verified.</span>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <ShieldAlert className="size-5 text-[#667572]" />
-                        <span className="font-[family-name:var(--font-inter)] text-[14px] text-[#10201E]"><strong>17</strong> assets remain unverified.</span>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <AlertTriangle className="size-5 text-amber-600" />
-                        <span className="font-[family-name:var(--font-inter)] text-[14px] text-[#10201E]"><strong>4</strong> discrepancies were discovered.</span>
-                      </div>
-                      <p className="font-[family-name:var(--font-inter)] text-[13px] text-[#667572] mt-2 leading-relaxed">
-                        Closing this cycle will finalize verification results and generate the discrepancy summary report. You cannot reopen this cycle.
-                      </p>
+                <div className="flex flex-col gap-4">
+                  <div className="flex items-center justify-between">
+                    <span className="font-[family-name:var(--font-inter)] text-[14px] font-medium text-[#10201E]">
+                      {verified} of {total} assets verified
+                    </span>
+                    <span className="font-[family-name:var(--font-inter)] text-[14px] font-semibold text-[#10201E]">{pct}%</span>
+                  </div>
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#f4f7f6]">
+                    <div className="h-full bg-[#0B302A] rounded-full" style={{ width: `${pct}%` }} />
+                  </div>
+                  <div className="grid grid-cols-3 gap-4 pt-2">
+                    <div className="flex flex-col">
+                      <span className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-wider text-[#667572]">Verified</span>
+                      <span className="mt-1 font-[family-name:var(--font-inter)] text-xl font-semibold text-[#10201E]">{verified}</span>
                     </div>
-                    <DialogFooter className="px-6 py-4 border-t border-[#10201E]/10">
-                      <Button variant="outline" className="h-10 font-[family-name:var(--font-inter)] text-[13px] font-semibold border-[#10201E]/10">Cancel</Button>
-                      <Button className="h-10 bg-red-600 hover:bg-red-700 text-white font-[family-name:var(--font-inter)] text-[13px] font-semibold">Close & Generate Report</Button>
-                    </DialogFooter>
-                  </DialogContent>
-                </Dialog>
-              </div>
-              
-              <div className="flex flex-col gap-4">
-                <div className="flex items-center justify-between">
-                  <span className="font-[family-name:var(--font-inter)] text-[14px] font-medium text-[#10201E]">31 of 48 assets verified</span>
-                  <span className="font-[family-name:var(--font-inter)] text-[14px] font-semibold text-[#10201E]">65%</span>
-                </div>
-                <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#f4f7f6]">
-                  <div className="h-full bg-[#0B302A] w-[65%] rounded-full" />
-                </div>
-                <div className="grid grid-cols-3 gap-4 pt-2">
-                  <div className="flex flex-col">
-                    <span className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-wider text-[#667572]">Verified</span>
-                    <span className="mt-1 font-[family-name:var(--font-inter)] text-xl font-semibold text-[#10201E]">31</span>
-                  </div>
-                  <div className="flex flex-col">
-                    <span className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-wider text-[#667572]">Remaining</span>
-                    <span className="mt-1 font-[family-name:var(--font-inter)] text-xl font-semibold text-[#10201E]">17</span>
-                  </div>
-                  <div className="flex flex-col">
-                    <span className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-wider text-[#667572]">Discrepancies</span>
-                    <span className="mt-1 font-[family-name:var(--font-inter)] text-xl font-semibold text-[#10201E]">4</span>
+                    <div className="flex flex-col">
+                      <span className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-wider text-[#667572]">Remaining</span>
+                      <span className="mt-1 font-[family-name:var(--font-inter)] text-xl font-semibold text-[#10201E]">{remaining}</span>
+                    </div>
+                    <div className="flex flex-col">
+                      <span className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-wider text-[#667572]">Discrepancies</span>
+                      <span className="mt-1 font-[family-name:var(--font-inter)] text-xl font-semibold text-[#10201E]">{discrepancies}</span>
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
+            ) : (
+              <div className="mb-10 flex h-32 items-center justify-center rounded-2xl border border-[#10201E]/10 bg-white">
+                <p className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">
+                  {loading ? "Loading…" : "No active audit cycle."}
+                </p>
+              </div>
+            )}
 
             <div className="mb-6 flex flex-col gap-1">
               <h2 className="font-[family-name:var(--font-inter)] text-lg font-semibold text-[#10201E]">Audit Verification</h2>
@@ -257,17 +351,6 @@ export default function AuditsPage() {
                 <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#667572]" />
                 <Input placeholder="Search assets..." className="h-11 w-full border-[#10201E]/10 bg-white pl-9 font-[family-name:var(--font-inter)] text-[14px]" />
               </div>
-              <div className="flex items-center gap-2 overflow-x-auto">
-                <Button variant="outline" className="h-11 shrink-0 gap-2 border-[#10201E]/10 bg-white font-[family-name:var(--font-inter)] text-[#10201E]">
-                  Verification Status <span className="text-[10px]">▼</span>
-                </Button>
-                <Button variant="outline" className="h-11 shrink-0 gap-2 border-[#10201E]/10 bg-white font-[family-name:var(--font-inter)] text-[#10201E]">
-                  Category <span className="text-[10px]">▼</span>
-                </Button>
-                <Button variant="outline" className="h-11 shrink-0 gap-2 border-[#10201E]/10 bg-white font-[family-name:var(--font-inter)] text-[#10201E]">
-                  Location <span className="text-[10px]">▼</span>
-                </Button>
-              </div>
             </div>
 
             <div className="w-full overflow-hidden rounded-2xl border border-[#10201E]/10 bg-white shadow-none">
@@ -275,116 +358,108 @@ export default function AuditsPage() {
                 <TableHeader>
                   <TableRow className="h-12 border-b border-[#10201E]/5 bg-[#f4f7f6]/50 hover:bg-transparent">
                     <TableHead className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#667572]">Asset</TableHead>
-                    <TableHead className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#667572]">Category</TableHead>
-                    <TableHead className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#667572]">Expected Location</TableHead>
-                    <TableHead className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#667572]">Holder</TableHead>
                     <TableHead className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#667572]">Status</TableHead>
+                    <TableHead className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#667572]">Expected Location</TableHead>
+                    <TableHead className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#667572]">Marked By</TableHead>
+                    <TableHead className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#667572]">Verification</TableHead>
                     <TableHead className="text-right font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#667572]">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {verificationAssets.map((a) => (
-                    <TableRow key={a.id} className="h-16 border-b border-[#10201E]/5 hover:bg-[#f4f7f6]/30 transition-colors">
-                      <TableCell className="font-[family-name:var(--font-inter)]">
-                        <div className="flex flex-col">
-                          <span className="text-[14px] font-semibold text-[#10201E]">{a.name}</span>
-                          <span className="mt-0.5 text-[13px] text-[#667572]">{a.tag}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#10201E]">{a.category}</TableCell>
-                      <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#10201E]">{a.location}</TableCell>
-                      <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#10201E]">{a.vHolder}</TableCell>
-                      <TableCell>
-                        <StatusBadge value={a.vStatus} />
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {a.vStatus === "NOT VERIFIED" ? (
-                          <Dialog>
-                            <DialogTrigger render={<Button className="h-8 bg-[#0B302A] text-white hover:bg-[#0B302A]/90 font-[family-name:var(--font-inter)] text-[12px] font-semibold px-4" />}>
-                              Verify Asset
-                            </DialogTrigger>
-                            <DialogContent className="sm:max-w-[425px] p-0 overflow-hidden border-[#10201E]/10 rounded-2xl">
-                              <DialogHeader className="px-6 py-5 border-b border-[#10201E]/10 bg-[#f4f7f6]/30 text-left">
-                                <DialogTitle className="font-[family-name:var(--font-inter)] text-lg font-semibold text-[#10201E]">Verify Asset</DialogTitle>
-                                <DialogDescription className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572] mt-1">
-                                  What is the current physical condition of this asset?
-                                </DialogDescription>
-                              </DialogHeader>
-                              
-                              <div className="px-6 py-4 border-b border-[#10201E]/10 bg-white">
-                                <div className="flex flex-col gap-1">
-                                  <span className="font-[family-name:var(--font-inter)] text-[15px] font-semibold text-[#10201E]">{a.name}</span>
-                                  <span className="font-[family-name:var(--font-inter)] text-[13px] text-[#667572]">{a.tag}</span>
-                                </div>
-                                <div className="mt-3 grid grid-cols-2 gap-2">
-                                  <div className="flex flex-col">
-                                    <span className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase text-[#667572]">Location</span>
-                                    <span className="font-[family-name:var(--font-inter)] text-[13px] text-[#10201E]">{a.location}</span>
+                  {lines.length > 0 ? (
+                    lines.map((a) => {
+                      const vStatus = lineStatus(a.result);
+                      return (
+                        <TableRow key={a.id} className="h-16 border-b border-[#10201E]/5 hover:bg-[#f4f7f6]/30 transition-colors">
+                          <TableCell className="font-[family-name:var(--font-inter)]">
+                            <div className="flex flex-col">
+                              <span className="text-[14px] font-semibold text-[#10201E]">{a.asset.name}</span>
+                              <span className="mt-0.5 text-[13px] text-[#667572]">{a.asset.assetTag}</span>
+                            </div>
+                          </TableCell>
+                          <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#10201E]">{a.asset.status}</TableCell>
+                          <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#10201E]">{a.asset.location ?? "—"}</TableCell>
+                          <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#10201E]">{a.markedBy?.name ?? "—"}</TableCell>
+                          <TableCell>
+                            <StatusBadge value={vStatus} />
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {vStatus === "NOT VERIFIED" ? (
+                              <Dialog>
+                                <DialogTrigger render={<Button className="h-8 bg-[#0B302A] text-white hover:bg-[#0B302A]/90 font-[family-name:var(--font-inter)] text-[12px] font-semibold px-4" />}>
+                                  Verify Asset
+                                </DialogTrigger>
+                                <DialogContent className="sm:max-w-[425px] p-0 overflow-hidden border-[#10201E]/10 rounded-2xl">
+                                  <DialogHeader className="px-6 py-5 border-b border-[#10201E]/10 bg-[#f4f7f6]/30 text-left">
+                                    <DialogTitle className="font-[family-name:var(--font-inter)] text-lg font-semibold text-[#10201E]">Verify Asset</DialogTitle>
+                                    <DialogDescription className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572] mt-1">
+                                      What is the current physical condition of this asset?
+                                    </DialogDescription>
+                                  </DialogHeader>
+                                  
+                                  <div className="px-6 py-4 border-b border-[#10201E]/10 bg-white">
+                                    <div className="flex flex-col gap-1">
+                                      <span className="font-[family-name:var(--font-inter)] text-[15px] font-semibold text-[#10201E]">{a.asset.name}</span>
+                                      <span className="font-[family-name:var(--font-inter)] text-[13px] text-[#667572]">{a.asset.assetTag}</span>
+                                    </div>
                                   </div>
-                                  <div className="flex flex-col">
-                                    <span className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase text-[#667572]">Expected Holder</span>
-                                    <span className="font-[family-name:var(--font-inter)] text-[13px] text-[#10201E]">{a.vHolder}</span>
-                                  </div>
-                                </div>
-                              </div>
 
-                              <div className="px-6 py-6 flex flex-col gap-3 bg-white">
-                                <label className="flex cursor-pointer items-start gap-4 rounded-xl border-2 border-[#0B302A] bg-[#f4f7f6]/50 p-4 transition-colors">
-                                  <input type="radio" name="verification" className="mt-1 accent-[#0B302A]" defaultChecked />
-                                  <div className="flex flex-col">
-                                    <span className="flex items-center gap-2 font-[family-name:var(--font-inter)] text-[14px] font-semibold text-[#10201E]">
-                                      <Check className="size-4 text-[#0B302A]" /> FOUND & HEALTHY
-                                    </span>
-                                    <span className="font-[family-name:var(--font-inter)] text-[13px] text-[#667572]">Asset verified and in expected location</span>
+                                  <div className="px-6 py-6 flex flex-col gap-3 bg-white">
+                                    <label className="flex cursor-pointer items-start gap-4 rounded-xl border-2 border-[#0B302A] bg-[#f4f7f6]/50 p-4">
+                                      <input type="radio" name={`verification-${a.id}`} className="mt-1 accent-[#0B302A]" defaultChecked />
+                                      <div className="flex flex-col">
+                                        <span className="flex items-center gap-2 font-[family-name:var(--font-inter)] text-[14px] font-semibold text-[#10201E]">
+                                          <Check className="size-4 text-[#0B302A]" /> FOUND & HEALTHY
+                                        </span>
+                                      </div>
+                                    </label>
+                                    <label className="flex cursor-pointer items-start gap-4 rounded-xl border border-[#10201E]/10 bg-white p-4">
+                                      <input type="radio" name={`verification-${a.id}`} className="mt-1 accent-[#0B302A]" />
+                                      <div className="flex flex-col">
+                                        <span className="flex items-center gap-2 font-[family-name:var(--font-inter)] text-[14px] font-semibold text-[#10201E]">
+                                          <AlertTriangle className="size-4 text-amber-600" /> DAMAGED
+                                        </span>
+                                      </div>
+                                    </label>
+                                    <label className="flex cursor-pointer items-start gap-4 rounded-xl border border-[#10201E]/10 bg-white p-4">
+                                      <input type="radio" name={`verification-${a.id}`} className="mt-1 accent-[#0B302A]" />
+                                      <div className="flex flex-col">
+                                        <span className="flex items-center gap-2 font-[family-name:var(--font-inter)] text-[14px] font-semibold text-[#10201E]">
+                                          <X className="size-4 text-red-600" /> MISSING
+                                        </span>
+                                      </div>
+                                    </label>
                                   </div>
-                                </label>
 
-                                <label className="flex cursor-pointer items-start gap-4 rounded-xl border border-[#10201E]/10 bg-white p-4 transition-colors hover:bg-[#f4f7f6]/30">
-                                  <input type="radio" name="verification" className="mt-1 accent-[#0B302A]" />
-                                  <div className="flex flex-col">
-                                    <span className="flex items-center gap-2 font-[family-name:var(--font-inter)] text-[14px] font-semibold text-[#10201E]">
-                                      <AlertTriangle className="size-4 text-amber-600" /> DAMAGED
-                                    </span>
-                                    <span className="font-[family-name:var(--font-inter)] text-[13px] text-[#667572]">Asset located but requires maintenance</span>
-                                  </div>
-                                </label>
-
-                                <label className="flex cursor-pointer items-start gap-4 rounded-xl border border-[#10201E]/10 bg-white p-4 transition-colors hover:bg-[#f4f7f6]/30">
-                                  <input type="radio" name="verification" className="mt-1 accent-[#0B302A]" />
-                                  <div className="flex flex-col">
-                                    <span className="flex items-center gap-2 font-[family-name:var(--font-inter)] text-[14px] font-semibold text-[#10201E]">
-                                      <X className="size-4 text-red-600" /> MISSING
-                                    </span>
-                                    <span className="font-[family-name:var(--font-inter)] text-[13px] text-[#667572]">Asset not located at expected area</span>
-                                  </div>
-                                </label>
-                              </div>
-
-                              <DialogFooter className="px-6 py-4 border-t border-[#10201E]/10 bg-[#f4f7f6]/30">
-                                <Button variant="outline" className="h-10 font-[family-name:var(--font-inter)] text-[13px] font-semibold border-[#10201E]/10">Cancel</Button>
-                                <Button className="h-10 bg-[#061614] hover:bg-[#061614]/90 text-white font-[family-name:var(--font-inter)] text-[13px] font-semibold">Confirm Verification</Button>
-                              </DialogFooter>
-                            </DialogContent>
-                          </Dialog>
-                        ) : (
-                          <DropdownMenu>
-                            <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="size-8 text-[#667572]" />}>
-                              <span className="sr-only">Open menu</span>
-                              <MoreHorizontal className="size-4" />
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="font-[family-name:var(--font-inter)]">
-                              <DropdownMenuItem>View Asset</DropdownMenuItem>
-                              <DropdownMenuItem>View Verification Details</DropdownMenuItem>
-                              {a.vStatus !== "VERIFIED" && (
-                                <DropdownMenuItem>View Discrepancy</DropdownMenuItem>
-                              )}
-                              <DropdownMenuItem>View Audit History</DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        )}
+                                  <DialogFooter className="px-6 py-4 border-t border-[#10201E]/10 bg-[#f4f7f6]/30">
+                                    <Button variant="outline" className="h-10 font-[family-name:var(--font-inter)] text-[13px] font-semibold border-[#10201E]/10">Cancel</Button>
+                                    <Button className="h-10 bg-[#061614] hover:bg-[#061614]/90 text-white font-[family-name:var(--font-inter)] text-[13px] font-semibold">Confirm Verification</Button>
+                                  </DialogFooter>
+                                </DialogContent>
+                              </Dialog>
+                            ) : (
+                              <DropdownMenu>
+                                <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="size-8 text-[#667572]" />}>
+                                  <span className="sr-only">Open menu</span>
+                                  <MoreHorizontal className="size-4" />
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="font-[family-name:var(--font-inter)]">
+                                  <DropdownMenuItem>View Asset</DropdownMenuItem>
+                                  <DropdownMenuItem>View Verification Details</DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
+                  ) : (
+                    <TableRow>
+                      <TableCell colSpan={6} className="h-24 text-center text-sm text-[#667572]">
+                        {loading ? "Loading…" : "No assets in this audit cycle."}
                       </TableCell>
                     </TableRow>
-                  ))}
+                  )}
                 </TableBody>
               </Table>
             </div>
@@ -395,9 +470,30 @@ export default function AuditsPage() {
               <h2 className="font-[family-name:var(--font-inter)] text-lg font-semibold text-[#10201E]">Completed Audit Cycles</h2>
               <p className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">Review completed verification cycles and historical discrepancy reports.</p>
             </div>
-            <div className="flex items-center justify-center h-48 rounded-2xl border border-[#10201E]/10 bg-white shadow-none">
-              <p className="font-[family-name:var(--font-inter)] text-[14px] font-medium text-[#10201E]">Filter state active. Completed audits will appear here.</p>
-            </div>
+            {completedCycles.length === 0 ? (
+              <div className="flex items-center justify-center h-48 rounded-2xl border border-[#10201E]/10 bg-white shadow-none">
+                <p className="font-[family-name:var(--font-inter)] text-[14px] font-medium text-[#10201E]">No completed audits yet.</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {completedCycles.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setActiveCycleId(c.id)}
+                    className="flex w-full items-center justify-between rounded-xl border border-[#10201E]/10 bg-white p-4 text-left hover:bg-[#f4f7f6]/50"
+                  >
+                    <div>
+                      <p className="font-[family-name:var(--font-inter)] text-[14px] font-semibold text-[#10201E]">{c.title}</p>
+                      <p className="font-[family-name:var(--font-inter)] text-[13px] text-[#667572]">
+                        {c.department?.name ?? "All"} · {formatDate(c.startDate)} – {formatDate(c.endDate)}
+                      </p>
+                    </div>
+                    <StatusBadge value={c.status} />
+                  </button>
+                ))}
+              </div>
+            )}
           </TabsContent>
 
           <TabsContent value="discrepancies" className="mt-8 outline-none">
@@ -405,11 +501,40 @@ export default function AuditsPage() {
               <h2 className="font-[family-name:var(--font-inter)] text-lg font-semibold text-[#10201E]">Audit Discrepancies</h2>
               <p className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">Review missing, damaged, and incorrectly located assets discovered during verification.</p>
             </div>
-            <div className="flex items-center justify-center h-48 rounded-2xl border border-[#10201E]/10 bg-white shadow-none">
-              <p className="font-[family-name:var(--font-inter)] text-[14px] font-medium text-[#10201E]">Filter state active. Missing or damaged assets will appear here.</p>
-            </div>
+            {discrepancyLines.length === 0 ? (
+              <div className="flex items-center justify-center h-48 rounded-2xl border border-[#10201E]/10 bg-white shadow-none">
+                <p className="font-[family-name:var(--font-inter)] text-[14px] font-medium text-[#10201E]">No discrepancies found.</p>
+              </div>
+            ) : (
+              <div className="w-full overflow-hidden rounded-2xl border border-[#10201E]/10 bg-white shadow-none">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="h-12 border-b border-[#10201E]/5 bg-[#f4f7f6]/50">
+                      <TableHead>Asset</TableHead>
+                      <TableHead>Result</TableHead>
+                      <TableHead>Location</TableHead>
+                      <TableHead>Notes</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {discrepancyLines.map((l) => (
+                      <TableRow key={l.id}>
+                        <TableCell>
+                          <div className="flex flex-col">
+                            <span className="font-semibold">{l.asset.name}</span>
+                            <span className="text-[13px] text-[#667572]">{l.asset.assetTag}</span>
+                          </div>
+                        </TableCell>
+                        <TableCell><StatusBadge value={l.result!} /></TableCell>
+                        <TableCell>{l.asset.location ?? "—"}</TableCell>
+                        <TableCell>{l.notes ?? "—"}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
           </TabsContent>
-
         </Tabs>
       </div>
     </div>

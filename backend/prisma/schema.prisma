@@ -41,6 +41,18 @@ enum TransferStatus {
   COMPLETED
 }
 
+enum ReturnRequestStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+}
+
+enum AllocationRequestStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+}
+
 enum BookingStatus {
   UPCOMING
   ONGOING
@@ -99,6 +111,10 @@ model User {
   transferTo     TransferRequest[]  @relation("TransferTo")
   transferRequested TransferRequest[] @relation("TransferRequester")
   transferApproved  TransferRequest[] @relation("TransferApprover")
+  returnRequested   ReturnRequest[] @relation("ReturnRequester")
+  returnApproved    ReturnRequest[] @relation("ReturnApprover")
+  allocationRequested AllocationRequest[] @relation("AllocationRequester")
+  allocationApproved  AllocationRequest[] @relation("AllocationApprover")
   bookings       Booking[]
   maintenanceRaised MaintenanceRequest[] @relation("MaintenanceRaiser")
   maintenanceAssigned MaintenanceRequest[] @relation("MaintenanceTechnician")
@@ -109,46 +125,19 @@ model User {
   notifications  Notification[]
   activityLogs   ActivityLog[]
 
-  accounts       Account[]
-  sessions       Session[]
-
   @@index([role])
   @@index([departmentId])
 }
 
-model Account {
-  id                String  @id @default(cuid())
-  userId            String
-  type              String
-  provider          String
-  providerAccountId String
-  refresh_token     String?
-  access_token      String?
-  expires_at        Int?
-  token_type        String?
-  scope             String?
-  id_token          String?
-  session_state     String?
+model EmailOtp {
+  id        String   @id @default(cuid())
+  email     String
+  codeHash  String
+  purpose   String   @default("login")
+  expiresAt DateTime
+  createdAt DateTime @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([provider, providerAccountId])
-}
-
-model Session {
-  id           String   @id @default(cuid())
-  sessionToken String   @unique
-  userId       String
-  expires      DateTime
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-}
-
-model VerificationToken {
-  identifier String
-  token      String   @unique
-  expires    DateTime
-
-  @@unique([identifier, token])
+  @@index([email, purpose])
 }
 
 model Department {
@@ -211,6 +200,8 @@ model Asset {
   department   Department?   @relation(fields: [departmentId], references: [id])
   allocations  Allocation[]
   transfers    TransferRequest[]
+  returnRequests ReturnRequest[]
+  allocationRequests AllocationRequest[]
   bookings     Booking[]
   maintenance  MaintenanceRequest[]
   auditLines   AuditLine[]
@@ -239,11 +230,57 @@ model Allocation {
   asset      Asset       @relation(fields: [assetId], references: [id])
   user       User?       @relation("AllocationHolder", fields: [userId], references: [id])
   department Department? @relation(fields: [departmentId], references: [id])
+  returnRequests ReturnRequest[]
 
   @@index([assetId])
   @@index([userId])
   @@index([returnedAt])
   @@index([isOverdue])
+}
+
+model ReturnRequest {
+  id               String              @id @default(cuid())
+  allocationId     String
+  assetId          String
+  requestedById    String
+  approvedById     String?
+  reason           String?
+  conditionNotes   String?
+  status           ReturnRequestStatus @default(REQUESTED)
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  allocation  Allocation @relation(fields: [allocationId], references: [id])
+  asset       Asset      @relation(fields: [assetId], references: [id])
+  requestedBy User       @relation("ReturnRequester", fields: [requestedById], references: [id])
+  approvedBy  User?      @relation("ReturnApprover", fields: [approvedById], references: [id])
+
+  @@index([status])
+  @@index([allocationId])
+  @@index([assetId])
+}
+
+model AllocationRequest {
+  id            String                  @id @default(cuid())
+  assetId       String
+  requestedById String
+  approvedById  String?
+  reason        String?
+  /// When the employee needs the asset from
+  neededFrom    DateTime                @default(now())
+  /// When the employee expects to return it
+  neededUntil   DateTime                @default(now())
+  status        AllocationRequestStatus @default(REQUESTED)
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
+
+  asset       Asset @relation(fields: [assetId], references: [id])
+  requestedBy User  @relation("AllocationRequester", fields: [requestedById], references: [id])
+  approvedBy  User? @relation("AllocationApprover", fields: [approvedById], references: [id])
+
+  @@index([status])
+  @@index([assetId])
+  @@index([requestedById])
 }
 
 model TransferRequest {

@@ -11,9 +11,13 @@ export function nextState(
 }
 
 export const maintenanceTransitions: TransitionMap = {
-  PENDING: { approve: "APPROVED", reject: "REJECTED" },
-  APPROVED: { assignTechnician: "TECHNICIAN_ASSIGNED" },
-  TECHNICIAN_ASSIGNED: { start: "IN_PROGRESS" },
+  PENDING: { approve: "APPROVED", reject: "REJECTED", resolve: "RESOLVED" },
+  APPROVED: {
+    assignTechnician: "TECHNICIAN_ASSIGNED",
+    start: "IN_PROGRESS",
+    resolve: "RESOLVED",
+  },
+  TECHNICIAN_ASSIGNED: { start: "IN_PROGRESS", resolve: "RESOLVED" },
   IN_PROGRESS: { resolve: "RESOLVED" },
 };
 

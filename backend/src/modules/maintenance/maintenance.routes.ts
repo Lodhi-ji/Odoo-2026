@@ -1,67 +1,49 @@
 import { Router } from "express";
-import { stubHandler } from "../../shared/utils/stub.js";
+import { maintenanceController } from "./maintenance.controller.js";
+import { authMiddleware } from "../../middleware/auth.middleware.js";
+import { requireRole } from "../../middleware/rbac.middleware.js";
 
 export const maintenanceRouter = Router();
 
 maintenanceRouter.get("/health", (_req, res) => {
-  res.json({ module: "maintenance", status: "skeleton" });
+  res.json({ module: "maintenance", status: "implemented" });
 });
 
-maintenanceRouter.get(
-  "/",
-  stubHandler("GET", "/api/maintenance", {
-    query: { status: "MaintenanceStatus?", assetId: "string?" },
-  }),
-);
+maintenanceRouter.get("/", authMiddleware, maintenanceController.list);
 
-maintenanceRouter.post(
-  "/",
-  stubHandler("POST", "/api/maintenance", {
-    body: {
-      assetId: "string",
-      description: "string",
-      priority: "LOW|MEDIUM|HIGH|CRITICAL",
-      photoUrl: "string?",
-    },
-    status: "PENDING",
-  }),
-);
+maintenanceRouter.post("/", authMiddleware, maintenanceController.create);
 
 maintenanceRouter.post(
   "/:id/approve",
-  stubHandler("POST", "/api/maintenance/:id/approve", {
-    auth: "ADMIN | ASSET_MANAGER",
-    rules: ["asset → UNDER_MAINTENANCE", "use workflow engine"],
-  }),
+  authMiddleware,
+  requireRole("ADMIN", "ASSET_MANAGER"),
+  maintenanceController.approve,
 );
 
 maintenanceRouter.post(
   "/:id/reject",
-  stubHandler("POST", "/api/maintenance/:id/reject", {
-    auth: "ADMIN | ASSET_MANAGER",
-  }),
+  authMiddleware,
+  requireRole("ADMIN", "ASSET_MANAGER"),
+  maintenanceController.reject,
 );
 
 maintenanceRouter.post(
   "/:id/assign",
-  stubHandler("POST", "/api/maintenance/:id/assign", {
-    body: { technicianId: "string" },
-    next: "TECHNICIAN_ASSIGNED",
-  }),
+  authMiddleware,
+  requireRole("ADMIN", "ASSET_MANAGER"),
+  maintenanceController.assign,
 );
 
 maintenanceRouter.post(
   "/:id/start",
-  stubHandler("POST", "/api/maintenance/:id/start", {
-    next: "IN_PROGRESS",
-    rules: ["only from TECHNICIAN_ASSIGNED"],
-  }),
+  authMiddleware,
+  requireRole("ADMIN", "ASSET_MANAGER"),
+  maintenanceController.start,
 );
 
 maintenanceRouter.post(
   "/:id/resolve",
-  stubHandler("POST", "/api/maintenance/:id/resolve", {
-    next: "RESOLVED",
-    rules: ["asset → AVAILABLE"],
-  }),
+  authMiddleware,
+  requireRole("ADMIN", "ASSET_MANAGER"),
+  maintenanceController.resolve,
 );

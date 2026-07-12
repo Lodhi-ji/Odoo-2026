@@ -13,4 +13,6 @@ export const env = {
     apiSecret: process.env.CLOUDINARY_API_SECRET ?? "",
   },
   cronSecret: process.env.CRON_SECRET ?? "",
+  resendApiKey: process.env.RESEND_API_KEY ?? "",
+  emailFrom: process.env.EMAIL_FROM ?? "Asset Flow <onboarding@resend.dev>",
 };

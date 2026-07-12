@@ -11,31 +11,76 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ArrowUpRight, ArrowDownRight, Minus } from "lucide-react";
-import { cn } from "@/lib/utils";
 
-const utilizedData = [
-  { id: 1, name: "Conference Room B2", category: "Resource", department: "Operations", value: "92%", trend: "up", trendVal: "8%" },
-  { id: 2, name: "MacBook Pro 14\"", category: "Electronics", department: "Engineering", value: "87%", trend: "up", trendVal: "4%" },
-  { id: 3, name: "Company Vehicle 02", category: "Vehicle", department: "Operations", value: "81%", trend: "down", trendVal: "2%" },
-  { id: 4, name: "Projector A1", category: "Equipment", department: "Facilities", value: "79%", trend: "up", trendVal: "1%" },
-];
+type UtilizationRow = {
+  assetId: string;
+  assetTag: string;
+  name: string;
+  category: string;
+  status: string;
+  usageScore: number;
+  idle: boolean;
+  maintenanceCount: number;
+};
 
-const idleData = [
-  { id: 1, name: "Spare Monitor 27\"", category: "Electronics", department: "Engineering", value: "4%", trend: "neutral", trendVal: "0%" },
-  { id: 2, name: "Storage Room C", category: "Resource", department: "Facilities", value: "8%", trend: "down", trendVal: "3%" },
-  { id: 3, name: "Standing Desk #4", category: "Furniture", department: "HR", value: "11%", trend: "neutral", trendVal: "0%" },
-  { id: 4, name: "Backup Generator", category: "Equipment", department: "Operations", value: "12%", trend: "up", trendVal: "2%" },
-];
+type MaintRow = {
+  assetId: string;
+  assetTag: string;
+  name: string;
+  category: string;
+  count: number;
+};
 
-const maintainedData = [
-  { id: 1, name: "Company Vehicle 04", category: "Vehicle", department: "Operations", value: "14", trend: "up", trendVal: "3" },
-  { id: 2, name: "HVAC Unit East", category: "Equipment", department: "Facilities", value: "8", trend: "up", trendVal: "1" },
-  { id: 3, name: "3D Printer Pro", category: "Electronics", department: "Engineering", value: "7", trend: "down", trendVal: "2" },
-  { id: 4, name: "Espresso Machine", category: "Equipment", department: "HR", value: "6", trend: "neutral", trendVal: "0" },
-];
+export function AssetPerformanceTable({
+  utilization = [],
+  maintenance = [],
+}: {
+  utilization?: UtilizationRow[];
+  maintenance?: MaintRow[];
+}) {
+  const utilized = [...utilization]
+    .sort((a, b) => b.usageScore - a.usageScore)
+    .slice(0, 8)
+    .map((u) => ({
+      id: u.assetId,
+      name: u.name,
+      category: u.category,
+      department: u.status,
+      value: String(u.usageScore),
+    }));
 
-export function AssetPerformanceTable() {
+  const idle = [...utilization]
+    .filter((u) => u.idle || u.usageScore === 0)
+    .slice(0, 8)
+    .map((u) => ({
+      id: u.assetId,
+      name: u.name,
+      category: u.category,
+      department: u.status,
+      value: String(u.usageScore),
+    }));
+
+  const maintained = (maintenance.length
+    ? maintenance
+    : utilization
+        .filter((u) => u.maintenanceCount > 0)
+        .map((u) => ({
+          assetId: u.assetId,
+          name: u.name,
+          category: u.category,
+          count: u.maintenanceCount,
+          assetTag: u.assetTag,
+        }))
+  )
+    .slice(0, 8)
+    .map((m) => ({
+      id: m.assetId,
+      name: m.name,
+      category: m.category,
+      department: "—",
+      value: String(m.count),
+    }));
+
   return (
     <div className="w-full">
       <Tabs defaultValue="utilized" className="flex w-full flex-col">
@@ -63,20 +108,20 @@ export function AssetPerformanceTable() {
         </div>
 
         <TabsContent value="utilized" className="mt-0 outline-none">
-          <DataTable data={utilizedData} valueLabel="Utilization" />
+          <DataTable data={utilized} valueLabel="Usage score" />
         </TabsContent>
         <TabsContent value="idle" className="mt-0 outline-none">
-          <DataTable data={idleData} valueLabel="Utilization" invertTrend />
+          <DataTable data={idle} valueLabel="Usage score" />
         </TabsContent>
         <TabsContent value="maintained" className="mt-0 outline-none">
-          <DataTable data={maintainedData} valueLabel="Requests" invertTrend />
+          <DataTable data={maintained} valueLabel="Requests" />
         </TabsContent>
       </Tabs>
     </div>
   );
 }
 
-function DataTable({ data, valueLabel, invertTrend = false }: { data: Record<string, any>[], valueLabel: string, invertTrend?: boolean }) {
+function DataTable({ data, valueLabel }: { data: Record<string, any>[], valueLabel: string }) {
   return (
     <div className="w-full overflow-hidden rounded-xl border border-[#10201E]/10 bg-white shadow-none">
       <Table className="w-full">
@@ -85,37 +130,34 @@ function DataTable({ data, valueLabel, invertTrend = false }: { data: Record<str
             <TableHead className="w-[60px] font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#667572]">Rank</TableHead>
             <TableHead className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#667572]">Asset</TableHead>
             <TableHead className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#667572]">Category</TableHead>
-            <TableHead className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#667572]">Department</TableHead>
+            <TableHead className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#667572]">Status</TableHead>
             <TableHead className="text-right font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#667572]">{valueLabel}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {data.map((row, i) => (
-            <TableRow key={row.id} className="h-12 border-b border-[#10201E]/5 hover:bg-[#f4f7f6]/30 transition-colors">
-              <TableCell className="font-[family-name:var(--font-inter)] text-[13px] font-semibold text-[#667572]">
-                {String(i + 1).padStart(2, '0')}
-              </TableCell>
-              <TableCell className="font-[family-name:var(--font-inter)] text-[13px] font-medium text-[#10201E]">
-                {row.name}
-              </TableCell>
-              <TableCell className="font-[family-name:var(--font-inter)] text-[13px] text-[#667572]">{row.category}</TableCell>
-              <TableCell className="font-[family-name:var(--font-inter)] text-[13px] text-[#667572]">{row.department}</TableCell>
-              <TableCell className="text-right">
-                <div className="flex items-center justify-end gap-2">
-                  <span className="font-[family-name:var(--font-inter)] text-[13px] font-semibold text-[#10201E]">{row.value}</span>
-                  <div className={cn(
-                    "flex items-center gap-0.5 text-[11px] font-medium font-[family-name:var(--font-inter)]",
-                    row.trend === "neutral" ? "text-slate-400" :
-                    (row.trend === "up" ? !invertTrend : invertTrend) ? "text-green-600" : "text-red-600"
-                  )}>
-                    {row.trend === "up" && <ArrowUpRight className="size-3" />}
-                    {row.trend === "down" && <ArrowDownRight className="size-3" />}
-                    {row.trend === "neutral" && <Minus className="size-3" />}
-                  </div>
-                </div>
+          {data.length === 0 ? (
+            <TableRow>
+              <TableCell colSpan={5} className="h-16 text-center text-sm text-[#667572]">
+                No data
               </TableCell>
             </TableRow>
-          ))}
+          ) : (
+            data.map((row, i) => (
+              <TableRow key={row.id} className="h-12 border-b border-[#10201E]/5 hover:bg-[#f4f7f6]/30 transition-colors">
+                <TableCell className="font-[family-name:var(--font-inter)] text-[13px] font-semibold text-[#667572]">
+                  {String(i + 1).padStart(2, '0')}
+                </TableCell>
+                <TableCell className="font-[family-name:var(--font-inter)] text-[13px] font-medium text-[#10201E]">
+                  {row.name}
+                </TableCell>
+                <TableCell className="font-[family-name:var(--font-inter)] text-[13px] text-[#667572]">{row.category}</TableCell>
+                <TableCell className="font-[family-name:var(--font-inter)] text-[13px] text-[#667572]">{row.department}</TableCell>
+                <TableCell className="text-right font-[family-name:var(--font-inter)] text-[13px] font-semibold text-[#10201E]">
+                  {row.value}
+                </TableCell>
+              </TableRow>
+            ))
+          )}
         </TableBody>
       </Table>
     </div>

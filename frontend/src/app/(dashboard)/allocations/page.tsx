@@ -1,5 +1,6 @@
 "use client";
 
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowRightLeft, Search, MoreHorizontal } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatusBadge } from "@/components/status-badge";
@@ -30,35 +31,163 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { mockAllocations, mockTransfers, mockAssets, mockKpis, mockEmployees } from "@/lib/mock-data";
+import { api } from "@/lib/api";
+import { formatDate } from "@/lib/utils";
+import { toast } from "sonner";
+
+type Allocation = {
+  id: string;
+  allocatedAt: string;
+  expectedReturnDate: string | null;
+  isOverdue: boolean;
+  asset: { id: string; assetTag: string; name: string; status: string };
+  user?: { id: string; name: string; email: string } | null;
+  department?: { id: string; name: string } | null;
+};
+
+type Transfer = {
+  id: string;
+  status: string;
+  reason: string | null;
+  createdAt: string;
+  asset: { id: string; assetTag: string; name: string };
+  fromUser?: { id: string; name: string } | null;
+  toUser?: { id: string; name: string } | null;
+};
+
+type DashboardStats = {
+  allocated: number;
+  overdueReturns: number;
+  pendingTransfers: number;
+  upcomingReturns: number;
+};
+
+type AssetOption = { id: string; assetTag: string; name: string };
+type Employee = {
+  id: string;
+  name: string;
+  department?: { id: string; name: string } | null;
+};
+
+type ReturnRequest = {
+  id: string;
+  status: string;
+  createdAt: string;
+  asset: { id: string; assetTag: string; name: string };
+  requestedBy: {
+    id: string;
+    name: string;
+    department?: { id: string; name: string } | null;
+  };
+  allocation: {
+    expectedReturnDate: string | null;
+    isOverdue: boolean;
+  };
+};
 
 export default function AllocationsPage() {
-  const stats = [
-    { label: "Active Allocations", value: mockKpis.allocated },
-    { label: "Overdue Returns", value: mockKpis.overdueReturns },
-    { label: "Pending Transfers", value: mockKpis.pendingTransfers },
-    { label: "Due This Week", value: mockKpis.upcomingReturns },
+  const [allocations, setAllocations] = useState<Allocation[]>([]);
+  const [transfers, setTransfers] = useState<Transfer[]>([]);
+  const [returnRequests, setReturnRequests] = useState<ReturnRequest[]>([]);
+  const [stats, setStats] = useState<DashboardStats>({
+    allocated: 0,
+    overdueReturns: 0,
+    pendingTransfers: 0,
+    upcomingReturns: 0,
+  });
+  const [availableAssets, setAvailableAssets] = useState<AssetOption[]>([]);
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [search, setSearch] = useState("");
+  const [form, setForm] = useState({
+    assetId: "",
+    userId: "",
+    expectedReturnDate: "",
+  });
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [allocs, xfers, dash, assetsRes, emps, returns] = await Promise.all([
+        api<Allocation[]>("/allocations?active=true"),
+        api<Transfer[]>("/allocations/transfers"),
+        api<DashboardStats>("/dashboard/stats"),
+        api<{ items: AssetOption[] }>("/assets?status=AVAILABLE&page=1"),
+        api<Employee[]>("/organization/employees?isActive=true"),
+        api<ReturnRequest[]>("/allocations/return-requests"),
+      ]);
+      setAllocations(allocs);
+      setTransfers(xfers);
+      setStats({
+        allocated: dash.allocated,
+        overdueReturns: dash.overdueReturns,
+        pendingTransfers: dash.pendingTransfers,
+        upcomingReturns: dash.upcomingReturns,
+      });
+      setAvailableAssets(assetsRes.items ?? []);
+      setEmployees(emps);
+      setReturnRequests(returns.filter((r) => r.status === "REQUESTED"));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to load allocations");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const kpiStats = [
+    { label: "Active Allocations", value: stats.allocated },
+    { label: "Overdue Returns", value: stats.overdueReturns },
+    { label: "Pending Transfers", value: stats.pendingTransfers },
+    { label: "Due This Week", value: stats.upcomingReturns },
   ];
 
-  const enrichedAllocations = mockAllocations.map(a => {
-    const asset = mockAssets.find(ma => ma.tag === a.tag);
-    const employee = mockEmployees.find(e => e.name === a.holder);
-    return {
-      ...a,
-      assetName: asset?.name || "Unknown Asset",
-      department: employee?.dept || "Unknown"
-    };
-  });
+  const filteredAllocations = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return allocations;
+    return allocations.filter(
+      (a) =>
+        a.asset.name.toLowerCase().includes(q) ||
+        a.asset.assetTag.toLowerCase().includes(q) ||
+        (a.user?.name ?? a.department?.name ?? "").toLowerCase().includes(q),
+    );
+  }, [allocations, search]);
 
-  const enrichedTransfers = mockTransfers.map(t => {
-    const asset = mockAssets.find(ma => ma.tag === t.tag);
-    return {
-      ...t,
-      assetName: asset?.name || "Unknown Asset",
-      requestedOn: "12 Jul 2026",
-      reason: "Project reassignment"
-    };
-  });
+  const selectedEmployee = employees.find((e) => e.id === form.userId);
+
+  const submitAllocate = async () => {
+    if (!form.assetId || !form.userId) {
+      toast.error("Select an asset and employee");
+      return;
+    }
+    setSaving(true);
+    try {
+      await api("/allocations", {
+        method: "POST",
+        body: JSON.stringify({
+          assetId: form.assetId,
+          holderType: "EMPLOYEE",
+          userId: form.userId,
+          ...(form.expectedReturnDate
+            ? { expectedReturnDate: form.expectedReturnDate }
+            : {}),
+        }),
+      });
+      toast.success("Asset allocated");
+      setSheetOpen(false);
+      setForm({ assetId: "", userId: "", expectedReturnDate: "" });
+      await load();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Allocation failed");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <div className="flex w-full flex-col pb-10">
@@ -68,7 +197,7 @@ export default function AllocationsPage() {
           description="Manage asset assignments, transfers, returns, and allocation conflicts."
         />
 
-        <Sheet>
+        <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
           <SheetTrigger render={<Button className="flex h-10 shrink-0 items-center gap-2 bg-[#061614] px-4 font-[family-name:var(--font-inter)] text-[13px] font-semibold text-white hover:bg-[#061614]/90" />}>
             <ArrowRightLeft className="size-4" /> Allocate Asset
           </SheetTrigger>
@@ -85,53 +214,88 @@ export default function AllocationsPage() {
                 
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="asset" className="font-[family-name:var(--font-inter)] text-[13px]">Asset *</Label>
-                  <div className="relative">
-                    <Input id="asset" placeholder="Select available asset" className="font-[family-name:var(--font-inter)] h-10 bg-white pr-10" />
-                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-[#667572]">▼</span>
-                  </div>
+                  <select
+                    id="asset"
+                    value={form.assetId}
+                    onChange={(e) => setForm((f) => ({ ...f, assetId: e.target.value }))}
+                    className="font-[family-name:var(--font-inter)] h-10 rounded-md border border-[#10201E]/10 bg-white px-3 text-[13px]"
+                  >
+                    <option value="">Select available asset</option>
+                    {availableAssets.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name} ({a.assetTag})
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="employee" className="font-[family-name:var(--font-inter)] text-[13px]">Allocate To *</Label>
-                  <div className="relative">
-                    <Input id="employee" placeholder="Select employee" className="font-[family-name:var(--font-inter)] h-10 bg-white pr-10" />
-                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-[#667572]">▼</span>
-                  </div>
+                  <select
+                    id="employee"
+                    value={form.userId}
+                    onChange={(e) => setForm((f) => ({ ...f, userId: e.target.value }))}
+                    className="font-[family-name:var(--font-inter)] h-10 rounded-md border border-[#10201E]/10 bg-white px-3 text-[13px]"
+                  >
+                    <option value="">Select employee</option>
+                    {employees.map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="department" className="font-[family-name:var(--font-inter)] text-[13px]">Department</Label>
-                  <div className="relative">
-                    <Input id="department" placeholder="Engineering" className="font-[family-name:var(--font-inter)] h-10 bg-white pr-10" />
-                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-[#667572]">▼</span>
-                  </div>
+                  <Input
+                    id="department"
+                    disabled
+                    value={selectedEmployee?.department?.name ?? "—"}
+                    className="font-[family-name:var(--font-inter)] h-10 bg-[#f4f7f6]"
+                  />
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
                   <div className="flex flex-col gap-2">
                     <Label htmlFor="alloc_date" className="font-[family-name:var(--font-inter)] text-[13px]">Allocation Date *</Label>
-                    <Input id="alloc_date" placeholder="12 Jul 2026" className="font-[family-name:var(--font-inter)] h-10 bg-white" />
+                    <Input
+                      id="alloc_date"
+                      disabled
+                      value={formatDate(new Date())}
+                      className="font-[family-name:var(--font-inter)] h-10 bg-[#f4f7f6]"
+                    />
                   </div>
                   <div className="flex flex-col gap-2">
                     <Label htmlFor="return_date" className="font-[family-name:var(--font-inter)] text-[13px]">Expected Return</Label>
-                    <Input id="return_date" placeholder="24 Jul 2026" className="font-[family-name:var(--font-inter)] h-10 bg-white" />
+                    <Input
+                      id="return_date"
+                      type="date"
+                      value={form.expectedReturnDate}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, expectedReturnDate: e.target.value }))
+                      }
+                      className="font-[family-name:var(--font-inter)] h-10 bg-white"
+                    />
                   </div>
                 </div>
-
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="notes" className="font-[family-name:var(--font-inter)] text-[13px]">Notes</Label>
-                  <Input id="notes" placeholder="Optional notes..." className="font-[family-name:var(--font-inter)] h-10 bg-white" />
-                </div>
-
               </div>
             </div>
 
             <SheetFooter className="border-t border-[#10201E]/10 px-6 py-4 flex flex-row items-center justify-end gap-3 sm:flex-row sm:space-x-0">
-              <Button variant="outline" className="h-10 px-5 font-[family-name:var(--font-inter)] text-[13px] font-semibold border-[#10201E]/10 text-[#10201E]">
+              <Button
+                variant="outline"
+                onClick={() => setSheetOpen(false)}
+                className="h-10 px-5 font-[family-name:var(--font-inter)] text-[13px] font-semibold border-[#10201E]/10 text-[#10201E]"
+              >
                 Cancel
               </Button>
-              <Button className="h-10 px-5 bg-[#061614] hover:bg-[#061614]/90 text-white font-[family-name:var(--font-inter)] text-[13px] font-semibold">
-                Allocate Asset
+              <Button
+                disabled={saving}
+                onClick={submitAllocate}
+                className="h-10 px-5 bg-[#061614] hover:bg-[#061614]/90 text-white font-[family-name:var(--font-inter)] text-[13px] font-semibold"
+              >
+                {saving ? "Allocating…" : "Allocate Asset"}
               </Button>
             </SheetFooter>
           </SheetContent>
@@ -139,13 +303,13 @@ export default function AllocationsPage() {
       </div>
 
       <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {stats.map((stat, i) => (
+        {kpiStats.map((stat, i) => (
           <div key={i} className="flex flex-col justify-center rounded-[14px] border border-[#10201E]/10 bg-white p-4 shadow-none">
             <p className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.08em] text-[#667572]">
               {stat.label}
             </p>
             <p className="mt-1.5 font-[family-name:var(--font-inter)] text-[28px] font-semibold tracking-tight text-[#10201E] leading-none">
-              {stat.value}
+              {loading ? "—" : stat.value}
             </p>
           </div>
         ))}
@@ -174,7 +338,6 @@ export default function AllocationsPage() {
             </TabsTrigger>
           </TabsList>
 
-          {/* ACTIVE ALLOCATIONS TAB */}
           <TabsContent value="active" className="mt-8 outline-none">
             <div className="mb-6 flex flex-col gap-1">
               <h2 className="font-[family-name:var(--font-inter)] text-lg font-semibold text-[#10201E]">Active Allocations</h2>
@@ -184,18 +347,12 @@ export default function AllocationsPage() {
             <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between w-full">
               <div className="relative flex-1 max-w-[400px]">
                 <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#667572]" />
-                <Input placeholder="Search allocations..." className="h-11 w-full border-[#10201E]/10 bg-white pl-9 font-[family-name:var(--font-inter)] text-[14px]" />
-              </div>
-              <div className="flex items-center gap-2 overflow-x-auto">
-                <Button variant="outline" className="h-11 shrink-0 gap-2 border-[#10201E]/10 bg-white font-[family-name:var(--font-inter)] text-[#10201E]">
-                  Department <span className="text-[10px]">▼</span>
-                </Button>
-                <Button variant="outline" className="h-11 shrink-0 gap-2 border-[#10201E]/10 bg-white font-[family-name:var(--font-inter)] text-[#10201E]">
-                  Status <span className="text-[10px]">▼</span>
-                </Button>
-                <Button variant="outline" className="h-11 shrink-0 gap-2 border-[#10201E]/10 bg-white font-[family-name:var(--font-inter)] text-[#10201E]">
-                  Return Date <span className="text-[10px]">▼</span>
-                </Button>
+                <Input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search allocations..."
+                  className="h-11 w-full border-[#10201E]/10 bg-white pl-9 font-[family-name:var(--font-inter)] text-[14px]"
+                />
               </div>
             </div>
 
@@ -213,21 +370,29 @@ export default function AllocationsPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {enrichedAllocations.length > 0 ? (
-                    enrichedAllocations.map((a) => (
-                      <TableRow key={a.tag} className={`h-16 border-b border-[#10201E]/5 hover:bg-[#f4f7f6]/30 transition-colors ${a.overdue ? "bg-rose-50/30" : ""}`}>
+                  {filteredAllocations.length > 0 ? (
+                    filteredAllocations.map((a) => (
+                      <TableRow key={a.id} className={`h-16 border-b border-[#10201E]/5 hover:bg-[#f4f7f6]/30 transition-colors ${a.isOverdue ? "bg-rose-50/30" : ""}`}>
                         <TableCell className="font-[family-name:var(--font-inter)]">
                           <div className="flex flex-col">
-                            <span className="text-[14px] font-semibold text-[#10201E]">{a.assetName}</span>
-                            <span className="mt-0.5 text-[13px] text-[#667572]">{a.tag}</span>
+                            <span className="text-[14px] font-semibold text-[#10201E]">{a.asset.name}</span>
+                            <span className="mt-0.5 text-[13px] text-[#667572]">{a.asset.assetTag}</span>
                           </div>
                         </TableCell>
-                        <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#10201E]">{a.holder}</TableCell>
-                        <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">{a.department}</TableCell>
-                        <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">{a.allocated}</TableCell>
-                        <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">{a.due}</TableCell>
+                        <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#10201E]">
+                          {a.user?.name ?? a.department?.name ?? "—"}
+                        </TableCell>
+                        <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">
+                          {a.department?.name ?? "—"}
+                        </TableCell>
+                        <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">
+                          {formatDate(a.allocatedAt)}
+                        </TableCell>
+                        <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">
+                          {formatDate(a.expectedReturnDate)}
+                        </TableCell>
                         <TableCell>
-                          <StatusBadge value={a.overdue ? "OVERDUE" : "ACTIVE"} />
+                          <StatusBadge value={a.isOverdue ? "OVERDUE" : "ACTIVE"} />
                         </TableCell>
                         <TableCell className="text-right">
                           <DropdownMenu>
@@ -250,7 +415,9 @@ export default function AllocationsPage() {
                     <TableRow>
                       <TableCell colSpan={7} className="h-24 text-center">
                         <div className="flex flex-col items-center justify-center text-center">
-                          <p className="font-[family-name:var(--font-inter)] text-[14px] font-medium text-[#10201E]">No active allocations</p>
+                          <p className="font-[family-name:var(--font-inter)] text-[14px] font-medium text-[#10201E]">
+                            {loading ? "Loading…" : "No active allocations"}
+                          </p>
                           <p className="mt-1 font-[family-name:var(--font-inter)] text-[13px] text-[#667572]">Allocated assets will appear here.</p>
                         </div>
                       </TableCell>
@@ -261,26 +428,10 @@ export default function AllocationsPage() {
             </div>
           </TabsContent>
 
-          {/* TRANSFERS TAB */}
           <TabsContent value="transfers" className="mt-8 outline-none">
             <div className="mb-6 flex flex-col gap-1">
               <h2 className="font-[family-name:var(--font-inter)] text-lg font-semibold text-[#10201E]">Transfer Requests</h2>
               <p className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">Review and manage requests to transfer allocated assets between holders or departments.</p>
-            </div>
-
-            <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between w-full">
-              <div className="relative flex-1 max-w-[400px]">
-                <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#667572]" />
-                <Input placeholder="Search transfers..." className="h-11 w-full border-[#10201E]/10 bg-white pl-9 font-[family-name:var(--font-inter)] text-[14px]" />
-              </div>
-              <div className="flex items-center gap-2 overflow-x-auto">
-                <Button variant="outline" className="h-11 shrink-0 gap-2 border-[#10201E]/10 bg-white font-[family-name:var(--font-inter)] text-[#10201E]">
-                  Status <span className="text-[10px]">▼</span>
-                </Button>
-                <Button variant="outline" className="h-11 shrink-0 gap-2 border-[#10201E]/10 bg-white font-[family-name:var(--font-inter)] text-[#10201E]">
-                  Department <span className="text-[10px]">▼</span>
-                </Button>
-              </div>
             </div>
 
             <div className="w-full overflow-hidden rounded-2xl border border-[#10201E]/10 bg-white shadow-none">
@@ -297,19 +448,27 @@ export default function AllocationsPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {enrichedTransfers.length > 0 ? (
-                    enrichedTransfers.map((t) => (
-                      <TableRow key={t.tag} className="h-16 border-b border-[#10201E]/5 hover:bg-[#f4f7f6]/30 transition-colors">
+                  {transfers.length > 0 ? (
+                    transfers.map((t) => (
+                      <TableRow key={t.id} className="h-16 border-b border-[#10201E]/5 hover:bg-[#f4f7f6]/30 transition-colors">
                         <TableCell className="font-[family-name:var(--font-inter)]">
                           <div className="flex flex-col">
-                            <span className="text-[14px] font-semibold text-[#10201E]">{t.assetName}</span>
-                            <span className="mt-0.5 text-[13px] text-[#667572]">{t.tag}</span>
+                            <span className="text-[14px] font-semibold text-[#10201E]">{t.asset.name}</span>
+                            <span className="mt-0.5 text-[13px] text-[#667572]">{t.asset.assetTag}</span>
                           </div>
                         </TableCell>
-                        <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#10201E]">{t.from}</TableCell>
-                        <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#10201E]">{t.to}</TableCell>
-                        <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">{t.requestedOn}</TableCell>
-                        <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">{t.reason}</TableCell>
+                        <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#10201E]">
+                          {t.fromUser?.name ?? "—"}
+                        </TableCell>
+                        <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#10201E]">
+                          {t.toUser?.name ?? "—"}
+                        </TableCell>
+                        <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">
+                          {formatDate(t.createdAt)}
+                        </TableCell>
+                        <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">
+                          {t.reason ?? "—"}
+                        </TableCell>
                         <TableCell>
                           <StatusBadge value={t.status} />
                         </TableCell>
@@ -344,26 +503,10 @@ export default function AllocationsPage() {
             </div>
           </TabsContent>
 
-          {/* RETURNS TAB */}
           <TabsContent value="returns" className="mt-8 outline-none">
             <div className="mb-6 flex flex-col gap-1">
               <h2 className="font-[family-name:var(--font-inter)] text-lg font-semibold text-[#10201E]">Asset Returns</h2>
               <p className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">Process asset returns and restore assets to availability.</p>
-            </div>
-
-            <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between w-full">
-              <div className="relative flex-1 max-w-[400px]">
-                <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#667572]" />
-                <Input placeholder="Search returns..." className="h-11 w-full border-[#10201E]/10 bg-white pl-9 font-[family-name:var(--font-inter)] text-[14px]" />
-              </div>
-              <div className="flex items-center gap-2 overflow-x-auto">
-                <Button variant="outline" className="h-11 shrink-0 gap-2 border-[#10201E]/10 bg-white font-[family-name:var(--font-inter)] text-[#10201E]">
-                  Status <span className="text-[10px]">▼</span>
-                </Button>
-                <Button variant="outline" className="h-11 shrink-0 gap-2 border-[#10201E]/10 bg-white font-[family-name:var(--font-inter)] text-[#10201E]">
-                  Condition <span className="text-[10px]">▼</span>
-                </Button>
-              </div>
             </div>
 
             <div className="w-full overflow-hidden rounded-2xl border border-[#10201E]/10 bg-white shadow-none">
@@ -374,20 +517,55 @@ export default function AllocationsPage() {
                     <TableHead className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#667572]">Holder</TableHead>
                     <TableHead className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#667572]">Return Requested</TableHead>
                     <TableHead className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#667572]">Expected Return</TableHead>
-                    <TableHead className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#667572]">Condition</TableHead>
                     <TableHead className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#667572]">Status</TableHead>
                     <TableHead className="text-right font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#667572]">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  <TableRow>
-                    <TableCell colSpan={7} className="h-24 text-center">
-                      <div className="flex flex-col items-center justify-center text-center">
-                        <p className="font-[family-name:var(--font-inter)] text-[14px] font-medium text-[#10201E]">No return requests</p>
-                        <p className="mt-1 font-[family-name:var(--font-inter)] text-[13px] text-[#667572]">Assets awaiting return processing will appear here.</p>
-                      </div>
-                    </TableCell>
-                  </TableRow>
+                  {returnRequests.length > 0 ? (
+                    returnRequests.map((r) => (
+                      <TableRow key={r.id} className="h-16 border-b border-[#10201E]/5 hover:bg-[#f4f7f6]/30 transition-colors">
+                        <TableCell className="font-[family-name:var(--font-inter)]">
+                          <div className="flex flex-col">
+                            <span className="text-[14px] font-semibold text-[#10201E]">{r.asset.name}</span>
+                            <span className="mt-0.5 text-[13px] text-[#667572]">{r.asset.assetTag}</span>
+                          </div>
+                        </TableCell>
+                        <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#10201E]">
+                          {r.requestedBy.name}
+                        </TableCell>
+                        <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">
+                          {formatDate(r.createdAt)}
+                        </TableCell>
+                        <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">
+                          {formatDate(r.allocation.expectedReturnDate)}
+                        </TableCell>
+                        <TableCell>
+                          <StatusBadge value={r.status} />
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <DropdownMenu>
+                            <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="size-8 text-[#667572]" />}>
+                              <span className="sr-only">Open menu</span>
+                              <MoreHorizontal className="size-4" />
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="font-[family-name:var(--font-inter)]">
+                              <DropdownMenuItem>View Request</DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  ) : (
+                    <TableRow>
+                      <TableCell colSpan={6} className="h-24 text-center">
+                        <div className="flex flex-col items-center justify-center text-center">
+                          <p className="font-[family-name:var(--font-inter)] text-[14px] font-medium text-[#10201E]">No return requests</p>
+                          <p className="mt-1 font-[family-name:var(--font-inter)] text-[13px] text-[#667572]">Assets awaiting return processing will appear here.</p>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  )}
                 </TableBody>
               </Table>
             </div>

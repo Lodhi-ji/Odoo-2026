@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
 import { env } from "../config/env.js";
+import { prisma } from "../config/db.js";
 import { AppError } from "./error.middleware.js";
 import type { Role } from "../config/constants.js";
 
@@ -20,6 +21,65 @@ declare global {
   }
 }
 
+type JwtPayload = {
+  id?: string;
+  email?: string;
+  role?: string;
+  name?: string;
+  departmentId?: string | null;
+};
+
+async function resolveAuthUser(payload: JwtPayload): Promise<AuthUser | null> {
+  if (payload.id) {
+    const byId = await prisma.user.findUnique({
+      where: { id: payload.id },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        name: true,
+        departmentId: true,
+        isActive: true,
+      },
+    });
+    if (byId?.isActive) {
+      return {
+        id: byId.id,
+        email: byId.email,
+        role: byId.role as Role,
+        name: byId.name,
+        departmentId: byId.departmentId,
+      };
+    }
+  }
+
+  // After a DB reseed, JWT may still have a stale id but a valid email
+  if (payload.email) {
+    const byEmail = await prisma.user.findUnique({
+      where: { email: payload.email },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        name: true,
+        departmentId: true,
+        isActive: true,
+      },
+    });
+    if (byEmail?.isActive) {
+      return {
+        id: byEmail.id,
+        email: byEmail.email,
+        role: byEmail.role as Role,
+        name: byEmail.name,
+        departmentId: byEmail.departmentId,
+      };
+    }
+  }
+
+  return null;
+}
+
 export function authMiddleware(
   req: Request,
   _res: Response,
@@ -30,14 +90,22 @@ export function authMiddleware(
     return next(new AppError(401, "Authentication required"));
   }
 
-  try {
-    const token = header.slice(7);
-    const payload = jwt.verify(token, env.jwtSecret) as AuthUser;
-    req.user = payload;
-    next();
-  } catch {
-    next(new AppError(401, "Invalid or expired token"));
-  }
+  void (async () => {
+    try {
+      const token = header.slice(7);
+      const payload = jwt.verify(token, env.jwtSecret) as JwtPayload;
+      const user = await resolveAuthUser(payload);
+      if (!user) {
+        return next(
+          new AppError(401, "Session expired. Please sign in again."),
+        );
+      }
+      req.user = user;
+      next();
+    } catch {
+      next(new AppError(401, "Invalid or expired token"));
+    }
+  })();
 }
 
 export function optionalAuth(
@@ -47,11 +115,15 @@ export function optionalAuth(
 ) {
   const header = req.headers.authorization;
   if (!header?.startsWith("Bearer ")) return next();
-  try {
-    const token = header.slice(7);
-    req.user = jwt.verify(token, env.jwtSecret) as AuthUser;
-  } catch {
-    // ignore
-  }
-  next();
+  void (async () => {
+    try {
+      const token = header.slice(7);
+      const payload = jwt.verify(token, env.jwtSecret) as JwtPayload;
+      const user = await resolveAuthUser(payload);
+      if (user) req.user = user;
+    } catch {
+      // ignore
+    }
+    next();
+  })();
 }

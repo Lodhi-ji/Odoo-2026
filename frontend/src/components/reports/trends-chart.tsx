@@ -4,21 +4,13 @@
 
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 
-const data = [
-  { name: "Jan", maintenance: 12, allocations: 42 },
-  { name: "Feb", maintenance: 18, allocations: 48 },
-  { name: "Mar", maintenance: 14, allocations: 61 },
-  { name: "Apr", maintenance: 24, allocations: 67 },
-  { name: "May", maintenance: 19, allocations: 74 },
-  { name: "Jun", maintenance: 22, allocations: 81 },
-  { name: "Jul", maintenance: 16, allocations: 78 },
-];
+type Point = { name: string; maintenance: number; allocations: number };
 
 const CustomTooltip = ({ active, payload, label }: { active?: boolean, payload?: any[], label?: string }) => {
   if (active && payload && payload.length) {
     return (
       <div className="rounded-xl border border-[#10201E]/10 bg-white p-3 shadow-sm min-w-[150px]">
-        <p className="mb-2 font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-wider text-[#667572]">{label} 2026</p>
+        <p className="mb-2 font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-wider text-[#667572]">{label}</p>
         <div className="flex flex-col gap-1.5">
           {payload.map((entry: any) => (
             <div key={entry.name} className="flex items-center justify-between">
@@ -36,7 +28,15 @@ const CustomTooltip = ({ active, payload, label }: { active?: boolean, payload?:
   return null;
 };
 
-export function TrendsChart() {
+export function TrendsChart({ data = [] }: { data?: Point[] }) {
+  if (data.length === 0) {
+    return (
+      <div className="flex h-[350px] items-center justify-center text-sm text-[#667572]">
+        No trend data
+      </div>
+    );
+  }
+
   return (
     <div className="h-[350px] w-full">
       <ResponsiveContainer width="100%" height="100%">
