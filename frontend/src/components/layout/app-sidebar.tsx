@@ -13,6 +13,8 @@ import {
   BarChart3,
   Bell,
   LogOut,
+  Undo2,
+  Inbox,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth, type Role } from "@/lib/auth";
@@ -24,6 +26,7 @@ type NavLink = {
   label: string;
   icon: React.ElementType;
   roles: Role[]; // which roles can see this link
+  badge?: React.ReactNode;
 };
 
 const ALL_ROLES: Role[] = ["ADMIN", "ASSET_MANAGER", "DEPARTMENT_HEAD", "EMPLOYEE"];
@@ -34,6 +37,17 @@ const NAV_LINKS: NavLink[] = [
     label: "Dashboard",
     icon: LayoutDashboard,
     roles: ALL_ROLES,
+  },
+  {
+    href: "/requests",
+    label: "Requests",
+    icon: Inbox,
+    roles: ALL_ROLES,
+    badge: (
+      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#f59e0b] font-[family-name:var(--font-inter)] text-[10px] font-bold text-white">
+        7
+      </span>
+    ),
   },
   {
     href: "/org",
@@ -57,6 +71,12 @@ const NAV_LINKS: NavLink[] = [
     href: "/bookings",
     label: "Bookings",
     icon: CalendarDays,
+    roles: ALL_ROLES,
+  },
+  {
+    href: "/return-requests",
+    label: "Return Requests",
+    icon: Undo2,
     roles: ALL_ROLES,
   },
   {
@@ -152,13 +172,20 @@ export function AppSidebar() {
                   : "text-[#667572] hover:bg-white/5 hover:text-white"
               )}
             >
-              <Icon
-                className={cn(
-                  "size-[18px] shrink-0",
-                  active ? "text-[#4DE3B1]" : "opacity-70"
-                )}
-              />
-              {link.label}
+              <div className="flex items-center gap-3">
+                <Icon
+                  className={cn(
+                    "size-[18px] shrink-0",
+                    active ? "text-[#4DE3B1]" : "opacity-70"
+                  )}
+                />
+                {link.label}
+              </div>
+              {link.badge && (
+                <div className="ml-auto flex items-center">
+                  {link.badge}
+                </div>
+              )}
             </Link>
           );
         })}

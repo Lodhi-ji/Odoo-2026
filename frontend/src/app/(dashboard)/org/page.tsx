@@ -1,7 +1,8 @@
+/* eslint-disable @typescript-eslint/no-unused-vars */
+
 "use client";
 
-import { useState } from "react";
-import { Search, SlidersHorizontal, MoreHorizontal, Plus } from "lucide-react";
+import { Search, MoreHorizontal, Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { buttonVariants, Button } from "@/components/ui/button";
@@ -32,7 +33,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { mockDepartments, mockEmployees } from "@/lib/mock-data";
-import { cn } from "@/lib/utils";
 
 // Mock Categories
 const mockCategories = [

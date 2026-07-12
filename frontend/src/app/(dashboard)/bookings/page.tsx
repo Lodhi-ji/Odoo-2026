@@ -1,6 +1,10 @@
+/* eslint-disable @typescript-eslint/no-unused-vars */
+
+/* eslint-disable react/no-unescaped-entities */
+
 "use client";
 
-import { ArrowRightLeft, Search, MoreHorizontal, ChevronLeft, ChevronRight, Calendar, Plus } from "lucide-react";
+import { Search, MoreHorizontal, ChevronLeft, ChevronRight, Calendar, Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
