@@ -97,16 +97,18 @@ Mark a step complete only when **all** its boxes are `[x]`.
 - [ ] `AuditCycleAuditor` (cycleId, userId) or similar M2M
 - [ ] `AuditLine` (cycleId, assetId, result, notes, markedById)
 - [ ] `Notification` (userId, type, title, message, link?, isRead, createdAt)
-- [ ] `ActivityLog` (optional — actorId, action, entityType, entityId, meta, createdAt)
+- [ ] `ActivityLog` (required — append-only: actorId, action, entityType, entityId, before/after JSON, createdAt)
 - [ ] `AssetTagCounter` or equivalent for `AF-0001` sequence
+- [ ] Discrepancy report = query/view only (no writable DiscrepancyReport table)
 
-### Constraints & indexes
+### Constraints & indexes (required for judges)
 
 - [ ] Unique: `User.email`
 - [ ] Unique: `Asset.assetTag`
+- [ ] **Partial unique index:** one active allocation per asset (`returned_at IS NULL` or `status = active`)
+- [ ] **Exclusion constraint:** no overlapping bookings (`btree_gist` + `tsrange` on active statuses)
 - [ ] Index: Asset status, category, location
 - [ ] Index: Booking assetId + startAt/endAt
-- [ ] Index: Allocation assetId + active (returnedAt null)
 - [ ] Relations + `onDelete` rules documented
 
 ### Seed
@@ -145,7 +147,10 @@ Mark a step complete only when **all** its boxes are `[x]`.
 - [ ] bcrypt hash on signup / compare on login
 - [ ] JWT session includes `id`, `role`, `departmentId`, `name`, `email`
 - [ ] `src/lib/auth.ts` (auth config + `auth()` helper)
-- [ ] `src/lib/rbac.ts` — `requireAuth`, `requireRole`, permission helpers
+- [ ] `src/lib/rbac.ts` — `requireAuth`, `requireRole`, `scopeToDepartment` (row-level)
+- [ ] `src/lib/shared/workflow.ts` — transition tables stub
+- [ ] `src/lib/shared/notifications.ts` — emit helper stub
+- [ ] `src/lib/shared/activity-log.ts` — append-only write helper stub
 - [ ] `src/lib/validations/auth.ts` — Zod: email, password min 8, name required
 - [ ] `POST /api/auth/signup` — always `role = EMPLOYEE`
 - [ ] Signup rejects duplicate email with clear message
@@ -252,7 +257,9 @@ Mark a step complete only when **all** its boxes are `[x]`.
 - [ ] Edit department
 - [ ] Assign Department Head
 - [ ] Optional parent department
+- [ ] Parent cycle check (no self/descendant as parent)
 - [ ] Active / Inactive toggle
+- [ ] Deactivate blocked with **409** if dept has active allocations
 - [ ] Validation errors shown
 
 ### UI — Tab B Categories
@@ -383,8 +390,9 @@ Mark a step complete only when **all** its boxes are `[x]`.
 - [ ] `validations/allocation.ts`
 - [ ] `POST /api/allocations` — allocate to user and/or department
 - [ ] Optional `expectedReturnDate`
-- [ ] Conflict check: asset must be `AVAILABLE`
-- [ ] On conflict: return holder name + suggest transfer
+- [ ] Conflict check: asset must be `AVAILABLE` (app pre-check)
+- [ ] On conflict: **409** + holder name + suggest transfer
+- [ ] Rely on partial unique index as final double-allocation guard
 - [ ] On success: asset → `ALLOCATED`; create allocation row
 - [ ] `POST /api/allocations/[id]/return` — condition notes → asset `AVAILABLE`
 - [ ] `GET /api/allocations` — filtered list
@@ -454,10 +462,11 @@ Mark a step complete only when **all** its boxes are `[x]`.
 
 ### Lib / API
 
-- [ ] `lib/booking-overlap.ts` — overlap helper (adjacent OK)
+- [ ] `lib/booking-overlap.ts` — UX pre-check (adjacent OK)
+- [ ] Confirm DB exclusion constraint rejects overlaps under race
 - [ ] `validations/booking.ts`
 - [ ] `GET /api/bookings` (by asset, date range)
-- [ ] `POST /api/bookings` — reject overlaps with clear message
+- [ ] `POST /api/bookings` — reject overlaps with **409** + conflicting slot
 - [ ] `PATCH /api/bookings/[id]` — cancel / reschedule
 - [ ] List only `isSharedBookable` assets for booking
 - [ ] Status: UPCOMING / ONGOING / COMPLETED / CANCELLED
@@ -582,7 +591,8 @@ Mark a step complete only when **all** its boxes are `[x]`.
 - [ ] `GET /api/audits` / `[id]`
 - [ ] `POST /api/audits/[id]/lines` — mark Verified / Missing / Damaged
 - [ ] `GET /api/audits/[id]/discrepancies` — auto report
-- [ ] `POST /api/audits/[id]/close` — lock cycle; Missing → asset LOST
+- [ ] `POST /api/audits/[id]/close` — lock cycle; Missing → LOST; Damaged → UNDER_MAINTENANCE
+- [ ] Discrepancy list from query (not a separate table)
 - [ ] Closed cycle rejects edits
 - [ ] Notify on discrepancy flagged
 
@@ -601,7 +611,7 @@ Mark a step complete only when **all** its boxes are `[x]`.
 
 - [ ] Full cycle path works
 - [ ] Closed is read-only
-- [ ] Missing can set LOST
+- [ ] Missing → LOST; Damaged → UNDER_MAINTENANCE
 
 ### Step 12 done when
 

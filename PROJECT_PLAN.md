@@ -123,12 +123,50 @@ Account / Session / VerificationToken   ← NextAuth tables
 
 ### Critical business rules (enforce in API + DB)
 
-1. Cannot allocate an asset that is not `AVAILABLE` → show current holder + offer Transfer Request.  
-2. Booking overlap rejected if `newStart < existingEnd AND newEnd > existingStart` (adjacent slots OK).  
+1. Cannot allocate an asset that is not `AVAILABLE` → **409** with current holder + offer Transfer Request.  
+2. Booking overlap rejected if intervals overlap (adjacent slots OK).  
 3. Maintenance flips asset to `UNDER_MAINTENANCE` only on **approve**; back to `AVAILABLE` on **resolve**.  
 4. Overdue = `expectedReturnDate < today` and still allocated → flag for dashboard + notifications.  
 5. Asset tag auto-generated: `AF-0001`, `AF-0002`, …  
-6. Shared/bookable assets are booked by time slot, not permanently allocated to one person.
+6. Shared/bookable assets are booked by time slot, not permanently allocated to one person.  
+7. Audit close: **Missing → `LOST`**; **Damaged → `UNDER_MAINTENANCE`**.  
+8. Department parent cannot create a cycle; deactivating a dept with active allocations → **409**.  
+9. Asset status changes only via domain actions (allocate/return/maintenance/audit) — not free-form client edits.  
+
+### DB constraints to impress judges (from Architecture doc — required)
+
+Push conflict rules into PostgreSQL, not only JavaScript:
+
+```sql
+-- Only one active allocation per asset
+CREATE UNIQUE INDEX one_active_allocation_per_asset
+  ON allocations (asset_id)
+  WHERE returned_at IS NULL;   -- or status = 'active'
+
+-- No overlapping bookings (requires btree_gist)
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+ALTER TABLE bookings ADD CONSTRAINT no_overlapping_bookings
+  EXCLUDE USING gist (
+    asset_id WITH =,
+    tsrange(start_at, end_at) WITH &&
+  ) WHERE (status IN ('UPCOMING', 'ONGOING'));
+```
+
+App layer still pre-checks for friendly UX; DB is the final guard under concurrency.
+
+### Shared engines (required reuse — keep thin)
+
+Do **not** copy-paste approval/notify/log logic four times. Add small shared helpers:
+
+| Engine | Path | Used by |
+|--------|------|---------|
+| Workflow / state transitions | `src/lib/shared/workflow.ts` | Transfer, Maintenance, Audit close, Asset lifecycle |
+| Notifications | `src/lib/shared/notifications.ts` | Allocation, Booking, Maintenance, Transfer, Audit |
+| Activity log (append-only) | `src/lib/shared/activity-log.ts` | Every mutating service |
+
+### RBAC note (required)
+
+Menu hiding is not enough. **Row-scope** queries: Department Head filtered by `departmentId`; Employee sees own allocations/bookings; enforce in API/`rbac.ts`, not only UI.
 
 ---
 
@@ -183,12 +221,15 @@ asset-flow/
 │   ├── lib/
 │   │   ├── prisma.ts
 │   │   ├── auth.ts
-│   │   ├── rbac.ts
-│   │   ├── cloudinary.ts                # Upload helper (swap-ready interface)
-│   │   ├── validations/                 # Zod schemas per domain
+│   │   ├── rbac.ts                      # requireRole + scopeToDepartment
+│   │   ├── cloudinary.ts
+│   │   ├── validations/
 │   │   ├── asset-tag.ts
-│   │   ├── booking-overlap.ts
-│   │   └── notifications.ts
+│   │   ├── booking-overlap.ts           # UX pre-check; DB exclusion is final
+│   │   └── shared/
+│   │       ├── workflow.ts              # state transition tables
+│   │       ├── notifications.ts
+│   │       └── activity-log.ts          # append-only
 │   ├── types/
 │   └── middleware.ts                    # Auth + role route guards
 ├── .env.example
@@ -529,14 +570,15 @@ Complete steps in order. Do not skip foundations.
 2. Assign one or more auditors.  
 3. Auditor marks each in-scope asset: Verified / Missing / Damaged.  
 4. Auto-generate discrepancy report (list Missing/Damaged).  
-5. Close cycle → lock edits; set confirmed Missing → asset `LOST`.  
-6. Retain audit history.  
+5. Close cycle → lock edits; Missing → `LOST`; Damaged → `UNDER_MAINTENANCE`.  
+6. Discrepancy report is a **derived query/view** (not a separate writable table).  
+7. Retain audit history.  
 
 **Done when:**
 
 - [ ] Cycle create → assign → mark → report → close works  
 - [ ] Closed cycle is read-only  
-- [ ] Missing can update asset to `LOST`  
+- [ ] Missing → `LOST`; Damaged → `UNDER_MAINTENANCE`  
 
 ---
 
