@@ -1,44 +1,21 @@
 import { Router } from "express";
-import { stubHandler } from "../../shared/utils/stub.js";
+import { authController } from "./auth.controller.js";
+import { authMiddleware } from "../../middleware/auth.middleware.js";
 
 export const authRouter = Router();
 
 authRouter.get("/health", (_req, res) => {
-  res.json({ module: "auth", status: "skeleton" });
+  res.json({ module: "auth", status: "implemented" });
 });
 
-authRouter.post(
-  "/signup",
-  stubHandler("POST", "/api/auth/signup", {
-    body: { name: "string", email: "string", password: "string" },
-    rules: ["role ALWAYS EMPLOYEE", "Zod email + password min 8 + number"],
-    response: { user: "User", token: "JWT optional after signup" },
-  }),
-);
+// POST /api/auth/signup
+authRouter.post("/signup", authController.signup);
 
-authRouter.post(
-  "/login",
-  stubHandler("POST", "/api/auth/login", {
-    body: { email: "string", password: "string" },
-    response: {
-      token: "JWT",
-      user: { id: "", name: "", email: "", role: "", departmentId: null },
-    },
-  }),
-);
+// POST /api/auth/login
+authRouter.post("/login", authController.login);
 
-authRouter.post(
-  "/forgot-password",
-  stubHandler("POST", "/api/auth/forgot-password", {
-    body: { email: "string" },
-    response: { message: "If email exists, reset sent" },
-  }),
-);
+// POST /api/auth/forgot-password  (stub — no email infra)
+authRouter.post("/forgot-password", authController.forgotPassword);
 
-authRouter.get(
-  "/me",
-  stubHandler("GET", "/api/auth/me", {
-    headers: { Authorization: "Bearer <token>" },
-    response: { id: "", name: "", email: "", role: "", departmentId: null },
-  }),
-);
+// GET /api/auth/me  (requires valid JWT)
+authRouter.get("/me", authMiddleware, authController.me);
