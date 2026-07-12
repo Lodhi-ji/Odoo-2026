@@ -1,46 +1,61 @@
 # AssetFlow
 
-Enterprise Asset & Resource Management — Odoo Hackathon 2026
+Enterprise Asset & Resource Management — **Odoo Hackathon 2026**
 
-**Split architecture for Vercel + Render**
+Split app for clean deploy and parallel team work.
 
 | Folder | Role | Host |
 |--------|------|------|
-| [`frontend/`](./frontend) | Next.js UI | **Vercel** |
-| [`backend/`](./backend) | Express API + Prisma | **Render** |
+| [`frontend/`](./frontend) | Next.js UI (TypeScript, Tailwind, shadcn) | **Vercel** |
+| [`backend/`](./backend) | Express API + Prisma + JWT + Zod | **Render** |
 | Neon | PostgreSQL | Neon |
-| Cloudinary | Photos | Cloudinary |
+| Cloudinary | Asset / maintenance photos | Cloudinary |
 
 ```
-Browser → Vercel (frontend) → Render (backend API) → Neon Postgres
-                              ↘ Cloudinary (uploads)
+Browser → Vercel (frontend)
+       → Render (backend /api)
+       → Neon Postgres
+       ↘ Cloudinary (uploads)
 ```
 
 ---
 
-## Team — claim a module
+## What’s already done
 
-See [`TEAM.md`](./TEAM.md). Put your name in a module README before coding.
+- Frontend: all main screens with polished UI + **mock data**
+- Backend: all API routes stubbed (`501` + contract) — see [`API_ENDPOINTS.md`](./API_ENDPOINTS.md)
+- Prisma schema + seed + DB constraint SQL
+- Team packs in [`TEAM.md`](./TEAM.md)
+- Run guides: [`frontend/README.md`](./frontend/README.md) · [`backend/README.md`](./backend/README.md)
 
-Suggested split:
+## What teammates implement
 
-| Person | Backend | Frontend screens |
-|--------|---------|------------------|
-| **P1** | `auth` + `organization` | Login, Signup, Org Setup |
-| **P2** | `assets` + `allocation` | Assets, Allocations |
-| **P3** | `bookings` + `maintenance` + `notifications` | Bookings, Maintenance, Notifications |
-| **P4** | `audit` + `reports` | Dashboard, Audits, Reports, Deploy |
+Replace stubs with real logic and wire UI via `frontend/src/lib/api.ts`.  
+Track progress in [`IMPLEMENTATION_CHECKLIST.md`](./IMPLEMENTATION_CHECKLIST.md).
+
+---
+
+## Team packs
+
+| Pack | Backend modules | Frontend pages |
+|------|-----------------|----------------|
+| **P1** | `auth`, `organization` | `/login` `/signup` `/org` |
+| **P2** | `assets`, `allocation` | `/assets` `/allocations` |
+| **P3** | `bookings`, `maintenance`, `notifications` | `/bookings` `/maintenance` `/notifications` |
+| **P4** | `audit`, `reports` | `/dashboard` `/audits` `/reports` + deploy |
+
+Write your name in [`TEAM.md`](./TEAM.md) before coding. Branch: `feature/<pack-or-module>`.
 
 ---
 
 ## Quick start
 
-### 1. Backend (port 5000)
+### Backend — http://localhost:5000
 
 ```bash
 cd backend
 cp .env.example .env
-# fill DATABASE_URL, JWT_SECRET, Cloudinary
+# Set DATABASE_URL (Neon), JWT_SECRET, FRONTEND_URL=http://localhost:3000, Cloudinary
 npm install
 npx prisma generate
 npx prisma db push
@@ -48,7 +63,9 @@ npm run db:seed
 npm run dev
 ```
 
-### 2. Frontend (port 3000)
+Check: http://localhost:5000/api/health
+
+### Frontend — http://localhost:3000
 
 ```bash
 cd frontend
@@ -58,20 +75,11 @@ npm install
 npm run dev
 ```
 
----
-
-## Docs
-
-- [`API_ENDPOINTS.md`](./API_ENDPOINTS.md) — **all API routes to assign**  
-- [`TEAM.md`](./TEAM.md) — pack assignment (pages + endpoints)  
-- [`PROJECT_PLAN.md`](./PROJECT_PLAN.md) — full plan  
-- [`IMPLEMENTATION_CHECKLIST.md`](./IMPLEMENTATION_CHECKLIST.md) — checkboxes  
-- [`AssetFlow_Architecture.md`](./AssetFlow_Architecture.md) — architecture  
-- [`backend/README.md`](./backend/README.md) · [`frontend/README.md`](./frontend/README.md)
+Open: http://localhost:3000 → **Enter workspace** or **Sign in**
 
 ---
 
-## Demo accounts (after seed)
+## Demo accounts (after `npm run db:seed`)
 
 Password for all: **`Password123!`**
 
@@ -80,10 +88,39 @@ Password for all: **`Password123!`**
 | Admin | `admin@assetflow.local` |
 | Asset Manager | `manager@assetflow.local` |
 | Department Head | `head@assetflow.local` |
-| Employee | `priya@assetflow.local` / `raj@assetflow.local` |
+| Employee | `priya@assetflow.local` |
+| Employee | `raj@assetflow.local` |
 
 ---
 
-## Git
+## Docs
 
-Work on `feature/<your-module>` branches. Everyone commits. Never commit `.env`.
+| File | Purpose |
+|------|---------|
+| [`API_ENDPOINTS.md`](./API_ENDPOINTS.md) | Every API route to assign |
+| [`TEAM.md`](./TEAM.md) | Ownership board |
+| [`PROJECT_PLAN.md`](./PROJECT_PLAN.md) | Architecture & plan (updated) |
+| [`IMPLEMENTATION_CHECKLIST.md`](./IMPLEMENTATION_CHECKLIST.md) | Progress checkboxes (updated) |
+| [`AssetFlow_Architecture.md`](./AssetFlow_Architecture.md) | Architecture deep-dive |
+| [`frontend/README.md`](./frontend/README.md) | Frontend run guide |
+| [`backend/README.md`](./backend/README.md) | Backend run guide |
+
+---
+
+## Why this stack (for judges)
+
+- **Postgres + Prisma** — real relational design, not Firebase/Supabase  
+- **Express modules** — clear backend ownership for the team  
+- **Next.js** — fast UI on Vercel  
+- **JWT + Zod** — auth and validation we control  
+- **Cloudinary** — only for images (host disks are ephemeral); core logic is ours  
+
+---
+
+## Git rules
+
+- Never commit `.env` / `.env.local`
+- Everyone pushes their own module commits
+- Prefer `feature/...` branches, merge to `main`
+
+Repo: https://github.com/Lodhi-ji/Odoo-2026
