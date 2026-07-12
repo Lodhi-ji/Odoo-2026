@@ -23,18 +23,19 @@ const styles: Record<string, string> = {
   LOW: "bg-slate-100 text-slate-700",
   CRITICAL: "bg-rose-200 text-rose-900",
   OVERDUE: "bg-rose-100 text-rose-800 border-rose-200",
-  Active: "bg-emerald-100 text-emerald-800",
-  ADMIN: "bg-slate-900 text-white",
-  ASSET_MANAGER: "bg-teal-800 text-white",
-  DEPARTMENT_HEAD: "bg-teal-700 text-white",
-  EMPLOYEE: "bg-slate-200 text-slate-800",
+  Active: "bg-[#e2f5ee] text-[#0B302A] border-[#4de3b1]/40",
+  Inactive: "bg-[#f4f7f6] text-[#667572] border-[#10201e]/10",
+  ADMIN: "bg-[#061614] text-white border-transparent",
+  ASSET_MANAGER: "bg-[#0B302A] text-white border-transparent",
+  DEPARTMENT_HEAD: "bg-[#10201E] text-white border-transparent",
+  EMPLOYEE: "bg-[#f4f7f6] text-[#10201E] border-[#10201e]/10",
 };
 
 export function StatusBadge({ value }: { value: string }) {
   return (
     <Badge
       variant="outline"
-      className={cn("rounded-md font-medium", styles[value] ?? "bg-slate-100")}
+      className={cn("rounded-md font-[family-name:var(--font-jakarta)] text-[11px] font-semibold tracking-wide uppercase px-2 py-0.5", styles[value] ?? "bg-[#f4f7f6] text-[#667572]")}
     >
       {value.replaceAll("_", " ")}
     </Badge>

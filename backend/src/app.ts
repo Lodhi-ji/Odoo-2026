@@ -13,6 +13,7 @@ import { maintenanceRouter } from "./modules/maintenance/maintenance.routes.js";
 import { auditRouter } from "./modules/audit/audit.routes.js";
 import { reportsRouter } from "./modules/reports/reports.routes.js";
 import { notificationsRouter } from "./modules/notifications/notifications.routes.js";
+import { dashboardRouter } from "./modules/dashboard/dashboard.routes.js";
 
 export function createApp() {
   const app = express();
@@ -62,6 +63,7 @@ export function createApp() {
   app.use("/api/audits", auditRouter);
   app.use("/api/reports", reportsRouter);
   app.use("/api/notifications", notificationsRouter);
+  app.use("/api/dashboard", dashboardRouter);
 
   app.use(errorHandler);
   return app;
