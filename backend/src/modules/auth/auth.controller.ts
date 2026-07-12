@@ -1,18 +1,49 @@
 import type { Request, Response, NextFunction } from "express";
+import { authService } from "./auth.service.js";
 import { AppError } from "../../middleware/error.middleware.js";
+import { ZodError } from "zod";
 
-/** Skeleton — implement with Zod + bcrypt + JWT */
 export const authController = {
-  async signup(_req: Request, _res: Response, next: NextFunction) {
-    next(new AppError(501, "POST /auth/signup — not implemented yet"));
+  async signup(req: Request, res: Response, next: NextFunction) {
+    try {
+      const result = await authService.signup(req.body);
+      res.status(201).json(result);
+    } catch (err) {
+      if (err instanceof ZodError) {
+        return next(
+          new AppError(400, err.errors[0]?.message ?? "Validation error", err.errors)
+        );
+      }
+      next(err);
+    }
   },
-  async login(_req: Request, _res: Response, next: NextFunction) {
-    next(new AppError(501, "POST /auth/login — not implemented yet"));
+
+  async login(req: Request, res: Response, next: NextFunction) {
+    try {
+      const result = await authService.login(req.body);
+      res.json(result);
+    } catch (err) {
+      if (err instanceof ZodError) {
+        return next(
+          new AppError(400, err.errors[0]?.message ?? "Validation error", err.errors)
+        );
+      }
+      next(err);
+    }
   },
-  async forgotPassword(_req: Request, _res: Response, next: NextFunction) {
-    next(new AppError(501, "POST /auth/forgot-password — not implemented yet"));
+
+  async forgotPassword(_req: Request, res: Response) {
+    // Stub — always returns success to avoid email enumeration
+    res.json({ message: "If that email exists, a reset link has been sent." });
   },
-  async me(_req: Request, _res: Response, next: NextFunction) {
-    next(new AppError(501, "GET /auth/me — not implemented yet (requires auth)"));
+
+  async me(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.user) return next(new AppError(401, "Authentication required"));
+      const user = await authService.me(req.user.id);
+      res.json(user);
+    } catch (err) {
+      next(err);
+    }
   },
 };
