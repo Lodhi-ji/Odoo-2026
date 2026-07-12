@@ -1,8 +1,12 @@
 # Bookings module
 
-**Owner:** _assign teammate_
+## Endpoints
+- `GET /api/bookings/resources` — shared bookable assets
+- `GET /api/bookings` — list (employees: own bookings; pass `?assetId=` for resource calendar)
+- `POST /api/bookings` — create (auth any role)
+- `PATCH /api/bookings/:id/cancel|reschedule` — owner or manager/admin
 
-## Critical rules
+## Rules
 - Only `isSharedBookable` assets
-- App pre-check overlap + **Postgres EXCLUDE gist** constraint
-- Adjacent slots allowed (10:00 after 9–10)
+- Overlap → **409** (adjacent end===start is OK)
+- Employees can only cancel/reschedule their own bookings

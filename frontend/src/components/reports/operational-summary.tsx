@@ -1,16 +1,41 @@
 import { cn } from "@/lib/utils";
 
-const data = [
-  { label: "AVAILABLE", count: 84, pct: 34, color: "bg-[#14b8a6]" }, // Teal
-  { label: "ALLOCATED", count: 128, pct: 52, color: "bg-[#0f766e]" }, // Dark Teal
-  { label: "MAINTENANCE", count: 29, pct: 12, color: "bg-[#f59e0b]" }, // Amber
-  { label: "LOST", count: 7, pct: 2, color: "bg-[#ef4444]" }, // Red
-];
+type Slice = { name: string; value: number; color: string };
 
-export function OperationalSummary() {
+const COLOR_CLASS: Record<string, string> = {
+  "#14b8a6": "bg-[#14b8a6]",
+  "#0f766e": "bg-[#0f766e]",
+  "#f59e0b": "bg-[#f59e0b]",
+  "#ef4444": "bg-[#ef4444]",
+  "#94a3b8": "bg-[#94a3b8]",
+  "#64748b": "bg-[#64748b]",
+};
+
+export function OperationalSummary({
+  data = [],
+  total = 0,
+}: {
+  data?: Slice[];
+  total?: number;
+}) {
+  const rows = data.map((d) => ({
+    label: d.name.toUpperCase(),
+    count: d.value,
+    pct: total > 0 ? Math.round((d.value / total) * 100) : 0,
+    color: COLOR_CLASS[d.color] ?? "bg-[#0f766e]",
+  }));
+
+  if (rows.length === 0) {
+    return (
+      <div className="flex h-[200px] items-center justify-center text-sm text-[#667572]">
+        No operational data
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-6 pt-2">
-      {data.map((item) => (
+      {rows.map((item) => (
         <div key={item.label} className="flex flex-col gap-2">
           <div className="flex items-center justify-between">
             <span className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-wider text-[#10201E]">
@@ -46,7 +71,7 @@ export function OperationalSummary() {
           TOTAL REGISTERED ASSETS
         </span>
         <span className="font-[family-name:var(--font-inter)] text-lg font-bold text-[#10201E]">
-          248
+          {total}
         </span>
       </div>
     </div>

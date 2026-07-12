@@ -1,15 +1,79 @@
 import type { Request, Response, NextFunction } from "express";
+import { auditService } from "./audit.service.js";
+import { handleRouteError } from "../../shared/utils/http.js";
 import { AppError } from "../../middleware/error.middleware.js";
 
-const ni =
-  (msg: string) => (_req: Request, _res: Response, next: NextFunction) =>
-    next(new AppError(501, msg));
-
 export const auditController = {
-  list: ni("GET /audits"),
-  create: ni("POST /audits"),
-  assignAuditors: ni("POST /audits/:id/auditors"),
-  markLine: ni("PATCH /audits/:id/lines/:lineId"),
-  discrepancies: ni("GET /audits/:id/discrepancies — derived query"),
-  close: ni("POST /audits/:id/close — Missing→LOST, Damaged→UNDER_MAINTENANCE"),
+  async list(_req: Request, res: Response, next: NextFunction) {
+    try {
+      res.json(await auditService.list());
+    } catch (err) {
+      handleRouteError(err, next);
+    }
+  },
+
+  async create(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.user) throw new AppError(401, "Authentication required");
+      const row = await auditService.create(req.body, req.user);
+      res.status(201).json(row);
+    } catch (err) {
+      handleRouteError(err, next);
+    }
+  },
+
+  async getById(req: Request, res: Response, next: NextFunction) {
+    try {
+      res.json(await auditService.getById(req.params.id as string));
+    } catch (err) {
+      handleRouteError(err, next);
+    }
+  },
+
+  async addAuditors(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.user) throw new AppError(401, "Authentication required");
+      const row = await auditService.addAuditors(
+        req.params.id as string,
+        req.body,
+        req.user,
+      );
+      res.json(row);
+    } catch (err) {
+      handleRouteError(err, next);
+    }
+  },
+
+  async markLine(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.user) throw new AppError(401, "Authentication required");
+      const row = await auditService.markLine(
+        req.params.id as string,
+        req.params.lineId as string,
+        req.body,
+        req.user,
+      );
+      res.json(row);
+    } catch (err) {
+      handleRouteError(err, next);
+    }
+  },
+
+  async discrepancies(req: Request, res: Response, next: NextFunction) {
+    try {
+      res.json(await auditService.discrepancies(req.params.id as string));
+    } catch (err) {
+      handleRouteError(err, next);
+    }
+  },
+
+  async close(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.user) throw new AppError(401, "Authentication required");
+      const row = await auditService.close(req.params.id as string, req.user);
+      res.json(row);
+    } catch (err) {
+      handleRouteError(err, next);
+    }
+  },
 };

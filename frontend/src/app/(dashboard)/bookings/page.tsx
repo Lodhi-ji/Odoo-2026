@@ -1,9 +1,8 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
-
 /* eslint-disable react/no-unescaped-entities */
 
 "use client";
 
+import { useEffect, useMemo, useState } from "react";
 import { Search, MoreHorizontal, ChevronLeft, ChevronRight, Calendar, Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatusBadge } from "@/components/status-badge";
@@ -33,49 +32,142 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { mockBookings, mockKpis, mockAssets } from "@/lib/mock-data";
+import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { formatDate } from "@/lib/utils";
+import { toast } from "sonner";
 
-// Helper to parse "Today 09:00" to 9.0
-function parseTimeStr(timeStr: string) {
-  const match = timeStr.match(/(\d{2}):(\d{2})/);
-  if (!match) return 8; // default fallback
-  return parseInt(match[1]) + parseInt(match[2]) / 60;
+type Booking = {
+  id: string;
+  startAt: string;
+  endAt: string;
+  purpose: string | null;
+  status: string;
+  asset: { id: string; assetTag: string; name: string; location: string | null };
+  user: { id: string; name: string; email: string };
+};
+
+type Resource = {
+  id: string;
+  name: string;
+  assetTag: string;
+  location: string | null;
+};
+
+function hoursBetween(start: Date, end: Date) {
+  const ms = end.getTime() - start.getTime();
+  if (ms <= 0) return "0m";
+  const totalMins = Math.round(ms / 60000);
+  const hours = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
+  return `${hours > 0 ? hours + "h " : ""}${mins > 0 ? mins + "m" : ""}`.trim();
 }
 
-function calculateDuration(startStr: string, endStr: string) {
-  const s = parseTimeStr(startStr);
-  const e = parseTimeStr(endStr);
-  const diff = e - s;
-  if (diff <= 0) return "0m";
-  const hours = Math.floor(diff);
-  const mins = Math.round((diff - hours) * 60);
-  return `${hours > 0 ? hours + 'h ' : ''}${mins > 0 ? mins + 'm' : ''}`.trim();
+function formatTime(value: string) {
+  const d = new Date(value);
+  return d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false });
 }
 
 export default function BookingsPage() {
+  const { user } = useAuth();
+  const isDeptHead = user?.role === "DEPARTMENT_HEAD";
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [resources, setResources] = useState<Resource[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedResourceId, setSelectedResourceId] = useState<string>("");
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const [b, r] = await Promise.all([
+          api<Booking[]>("/bookings"),
+          api<Resource[]>("/bookings/resources"),
+        ]);
+        if (!cancelled) {
+          setBookings(b);
+          setResources(r);
+          if (r.length > 0) setSelectedResourceId(r[0]!.id);
+        }
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Failed to load bookings");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const now = new Date();
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const todayEnd = new Date();
+  todayEnd.setHours(23, 59, 59, 999);
+
+  const activeCount = bookings.filter((b) =>
+    ["UPCOMING", "ONGOING"].includes(b.status),
+  ).length;
+  const todayCount = bookings.filter((b) => {
+    const s = new Date(b.startAt);
+    return s >= todayStart && s <= todayEnd;
+  }).length;
+  const upcomingCount = bookings.filter(
+    (b) => b.status === "UPCOMING" || new Date(b.startAt) > now,
+  ).length;
+
   const stats = [
-    { label: "Available Resources", value: 8 },
-    { label: "Active Bookings", value: mockKpis.activeBookings },
-    { label: "Bookings Today", value: 3 },
-    { label: "Upcoming Bookings", value: mockBookings.length },
+    { label: "Available Resources", value: resources.length },
+    { label: "Active Bookings", value: activeCount },
+    { label: "Bookings Today", value: todayCount },
+    { label: "Upcoming Bookings", value: upcomingCount },
   ];
 
   const timelineStartHour = 8;
   const timelineEndHour = 17;
   const timelineDuration = timelineEndHour - timelineStartHour;
-
   const hoursGrid = Array.from({ length: timelineDuration + 1 }, (_, i) => timelineStartHour + i);
 
-  // Derive "Today" style mock data logic
-  const nowTime = 10.5; // Example current time 10:30 AM
+  const nowTime = now.getHours() + now.getMinutes() / 60;
   const currentPos = ((nowTime - timelineStartHour) / timelineDuration) * 100;
+
+  const selectedResource = resources.find((r) => r.id === selectedResourceId);
+  const todayBookingsForResource = useMemo(() => {
+    return bookings.filter((b) => {
+      if (selectedResourceId && b.asset.id !== selectedResourceId) return false;
+      const s = new Date(b.startAt);
+      const e = new Date(b.endAt);
+      return s <= todayEnd && e >= todayStart && b.status !== "CANCELLED";
+    });
+  }, [bookings, selectedResourceId, todayStart, todayEnd]);
+
+  const utilizationPct = useMemo(() => {
+    const windowMins = timelineDuration * 60;
+    let booked = 0;
+    for (const b of todayBookingsForResource) {
+      const s = Math.max(new Date(b.startAt).getTime(), todayStart.getTime() + timelineStartHour * 3600000);
+      const e = Math.min(new Date(b.endAt).getTime(), todayStart.getTime() + timelineEndHour * 3600000);
+      if (e > s) booked += (e - s) / 60000;
+    }
+    return Math.min(100, Math.round((booked / windowMins) * 100));
+  }, [todayBookingsForResource, todayStart, timelineDuration, timelineStartHour, timelineEndHour]);
+
+  const upcomingBookings = bookings
+    .filter((b) => b.status !== "CANCELLED" && b.status !== "COMPLETED")
+    .slice()
+    .sort((a, b) => new Date(a.startAt).getTime() - new Date(b.startAt).getTime());
 
   return (
     <div className="flex w-full flex-col pb-10">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <PageHeader
           title="Bookings"
-          description="Reserve shared resources, visualize availability, and prevent scheduling conflicts."
+          description={
+            isDeptHead
+              ? "View and manage bookings for you and your department only."
+              : "Reserve shared resources, visualize availability, and prevent scheduling conflicts."
+          }
         />
 
         <Sheet>
@@ -92,36 +184,37 @@ export default function BookingsPage() {
             
             <div className="flex-1 overflow-y-auto px-6 py-6">
               <div className="flex flex-col gap-6">
-                
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="resource" className="font-[family-name:var(--font-inter)] text-[13px]">Resource *</Label>
-                  <div className="relative">
-                    <Input id="resource" placeholder="Conference Room B2" className="font-[family-name:var(--font-inter)] h-10 bg-white pr-10" />
-                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-[#667572]">▼</span>
-                  </div>
+                  <select
+                    id="resource"
+                    className="font-[family-name:var(--font-inter)] h-10 rounded-md border border-[#10201E]/10 bg-white px-3 text-[13px]"
+                    defaultValue=""
+                  >
+                    <option value="" disabled>Select resource</option>
+                    {resources.map((r) => (
+                      <option key={r.id} value={r.id}>{r.name}</option>
+                    ))}
+                  </select>
                 </div>
-
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="book_date" className="font-[family-name:var(--font-inter)] text-[13px]">Date *</Label>
-                  <Input id="book_date" placeholder="12 Jul 2026" className="font-[family-name:var(--font-inter)] h-10 bg-white" />
+                  <Input id="book_date" type="date" className="font-[family-name:var(--font-inter)] h-10 bg-white" />
                 </div>
-
                 <div className="grid grid-cols-2 gap-4">
                   <div className="flex flex-col gap-2">
                     <Label htmlFor="start_time" className="font-[family-name:var(--font-inter)] text-[13px]">Start Time *</Label>
-                    <Input id="start_time" placeholder="09:00" className="font-[family-name:var(--font-inter)] h-10 bg-white" />
+                    <Input id="start_time" type="time" className="font-[family-name:var(--font-inter)] h-10 bg-white" />
                   </div>
                   <div className="flex flex-col gap-2">
                     <Label htmlFor="end_time" className="font-[family-name:var(--font-inter)] text-[13px]">End Time *</Label>
-                    <Input id="end_time" placeholder="10:30" className="font-[family-name:var(--font-inter)] h-10 bg-white" />
+                    <Input id="end_time" type="time" className="font-[family-name:var(--font-inter)] h-10 bg-white" />
                   </div>
                 </div>
-
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="purpose" className="font-[family-name:var(--font-inter)] text-[13px]">Purpose</Label>
                   <Input id="purpose" placeholder="Team planning meeting" className="font-[family-name:var(--font-inter)] h-10 bg-white" />
                 </div>
-
               </div>
             </div>
 
@@ -144,13 +237,12 @@ export default function BookingsPage() {
               {stat.label}
             </p>
             <p className="mt-1.5 font-[family-name:var(--font-inter)] text-[28px] font-semibold tracking-tight text-[#10201E] leading-none">
-              {stat.value}
+              {loading ? "—" : stat.value}
             </p>
           </div>
         ))}
       </div>
 
-      {/* RESOURCE SCHEDULE WORKSPACE */}
       <div className="mt-12 flex flex-col">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-8">
           <div>
@@ -159,9 +251,19 @@ export default function BookingsPage() {
           </div>
           
           <div className="flex items-center gap-3">
-            <Button variant="outline" className="h-10 shrink-0 gap-2 border-[#10201E]/10 bg-white font-[family-name:var(--font-inter)] text-[#10201E]">
-              Conference Room B2 <span className="text-[10px]">▼</span>
-            </Button>
+            <select
+              value={selectedResourceId}
+              onChange={(e) => setSelectedResourceId(e.target.value)}
+              className="h-10 shrink-0 rounded-md border border-[#10201E]/10 bg-white px-3 font-[family-name:var(--font-inter)] text-[#10201E] text-[13px]"
+            >
+              {resources.length === 0 ? (
+                <option value="">No resources</option>
+              ) : (
+                resources.map((r) => (
+                  <option key={r.id} value={r.id}>{r.name}</option>
+                ))
+              )}
+            </select>
             <div className="flex items-center gap-1 rounded-md border border-[#10201E]/10 bg-white p-1">
               <Button variant="ghost" size="icon" className="size-7 rounded-sm text-[#667572] hover:text-[#10201E]">
                 <ChevronLeft className="size-4" />
@@ -172,16 +274,13 @@ export default function BookingsPage() {
               </Button>
             </div>
             <Button variant="outline" className="h-10 shrink-0 gap-2 border-[#10201E]/10 bg-white font-[family-name:var(--font-inter)] text-[#10201E]">
-              12 Jul 2026 <Calendar className="size-4 opacity-50" />
+              {formatDate(now)} <Calendar className="size-4 opacity-50" />
             </Button>
           </div>
         </div>
 
-        {/* INTERACTIVE TIMELINE */}
         <div className="w-full overflow-x-auto pb-6">
           <div className="min-w-[800px] w-full pt-4">
-            
-            {/* Hour Labels */}
             <div className="relative h-6 w-full mb-2">
               {hoursGrid.map((h, i) => {
                 const pos = (i / timelineDuration) * 100;
@@ -193,10 +292,7 @@ export default function BookingsPage() {
               })}
             </div>
 
-            {/* Timeline Track Container */}
             <div className="relative h-28 w-full border-y border-[#10201E]/10 bg-[#f4f7f6]/30 cursor-pointer hover:bg-[#f4f7f6]/60 transition-colors">
-              
-              {/* Vertical Guide Lines */}
               {hoursGrid.map((h, i) => {
                 const pos = (i / timelineDuration) * 100;
                 return (
@@ -204,20 +300,22 @@ export default function BookingsPage() {
                 );
               })}
 
-              {/* Current Time Indicator */}
-              <div 
-                className="absolute top-[-10px] bottom-0 z-10 w-px bg-[#0B302A]"
-                style={{ left: `${currentPos}%` }}
-              >
-                <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 size-2 rounded-full bg-[#0B302A] ring-2 ring-white" />
-                <div className="absolute -top-6 left-1/2 -translate-x-1/2 font-[family-name:var(--font-jakarta)] text-[10px] font-bold text-[#0B302A]">NOW</div>
-              </div>
+              {currentPos >= 0 && currentPos <= 100 ? (
+                <div 
+                  className="absolute top-[-10px] bottom-0 z-10 w-px bg-[#0B302A]"
+                  style={{ left: `${currentPos}%` }}
+                >
+                  <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 size-2 rounded-full bg-[#0B302A] ring-2 ring-white" />
+                  <div className="absolute -top-6 left-1/2 -translate-x-1/2 font-[family-name:var(--font-jakarta)] text-[10px] font-bold text-[#0B302A]">NOW</div>
+                </div>
+              ) : null}
 
-              {/* Booking Blocks */}
               <div className="absolute inset-0 pt-4 pb-4">
-                {mockBookings.map((b, i) => {
-                  const s = parseTimeStr(b.start);
-                  const e = parseTimeStr(b.end);
+                {todayBookingsForResource.map((b) => {
+                  const sDate = new Date(b.startAt);
+                  const eDate = new Date(b.endAt);
+                  const s = sDate.getHours() + sDate.getMinutes() / 60;
+                  const e = eDate.getHours() + eDate.getMinutes() / 60;
                   const sClamp = Math.max(timelineStartHour, Math.min(s, timelineEndHour));
                   const eClamp = Math.max(timelineStartHour, Math.min(e, timelineEndHour));
                   
@@ -228,28 +326,26 @@ export default function BookingsPage() {
 
                   return (
                     <div 
-                      key={i}
+                      key={b.id}
                       className="absolute top-3 h-[72px] rounded-xl border border-[#0B302A]/20 bg-[#eef3f1] p-2.5 shadow-sm hover:border-[#0B302A]/40 hover:shadow-md transition-all cursor-pointer z-20"
                       style={{ left: `${left}%`, width: `${width}%` }}
                     >
                       <div className="flex h-full flex-col overflow-hidden whitespace-nowrap">
                         <span className="font-[family-name:var(--font-inter)] text-[13px] font-semibold text-[#10201E] truncate">
-                          {b.by}
+                          {b.user.name}
                         </span>
                         <span className="mt-0.5 font-[family-name:var(--font-inter)] text-[11px] text-[#667572] truncate">
-                          {b.start.replace('Today ', '')} – {b.end}
+                          {formatTime(b.startAt)} – {formatTime(b.endAt)}
                         </span>
                       </div>
                     </div>
                   );
                 })}
               </div>
-
             </div>
           </div>
         </div>
 
-        {/* Legend & Utilization */}
         <div className="flex items-center justify-between mt-2">
           <div className="flex items-center gap-6">
             <div className="flex items-center gap-2">
@@ -267,16 +363,17 @@ export default function BookingsPage() {
           </div>
 
           <div className="flex items-center gap-3">
-            <span className="font-[family-name:var(--font-jakarta)] text-[11px] uppercase tracking-wide text-[#667572]">Today's Utilization</span>
+            <span className="font-[family-name:var(--font-jakarta)] text-[11px] uppercase tracking-wide text-[#667572]">
+              Today&apos;s Utilization{selectedResource ? ` · ${selectedResource.name}` : ""}
+            </span>
             <div className="h-1.5 w-32 overflow-hidden rounded-full bg-[#10201E]/10">
-              <div className="h-full bg-[#0B302A]" style={{ width: '35%' }} />
+              <div className="h-full bg-[#0B302A]" style={{ width: `${utilizationPct}%` }} />
             </div>
-            <span className="font-[family-name:var(--font-inter)] text-[12px] font-medium text-[#10201E]">35%</span>
+            <span className="font-[family-name:var(--font-inter)] text-[12px] font-medium text-[#10201E]">{utilizationPct}%</span>
           </div>
         </div>
       </div>
 
-      {/* UPCOMING BOOKINGS */}
       <div className="mt-16 flex flex-col">
         <div className="mb-6 flex flex-col gap-1">
           <h2 className="font-[family-name:var(--font-inter)] text-lg font-semibold text-[#10201E]">Upcoming Bookings</h2>
@@ -287,17 +384,6 @@ export default function BookingsPage() {
           <div className="relative flex-1 max-w-[400px]">
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#667572]" />
             <Input placeholder="Search bookings..." className="h-11 w-full border-[#10201E]/10 bg-white pl-9 font-[family-name:var(--font-inter)] text-[14px]" />
-          </div>
-          <div className="flex items-center gap-2 overflow-x-auto">
-            <Button variant="outline" className="h-11 shrink-0 gap-2 border-[#10201E]/10 bg-white font-[family-name:var(--font-inter)] text-[#10201E]">
-              Resource Type <span className="text-[10px]">▼</span>
-            </Button>
-            <Button variant="outline" className="h-11 shrink-0 gap-2 border-[#10201E]/10 bg-white font-[family-name:var(--font-inter)] text-[#10201E]">
-              Status <span className="text-[10px]">▼</span>
-            </Button>
-            <Button variant="outline" className="h-11 shrink-0 gap-2 border-[#10201E]/10 bg-white font-[family-name:var(--font-inter)] text-[#10201E]">
-              Date <span className="text-[10px]">▼</span>
-            </Button>
           </div>
         </div>
 
@@ -315,34 +401,45 @@ export default function BookingsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {mockBookings.map((b, i) => (
-                <TableRow key={i} className="h-16 border-b border-[#10201E]/5 hover:bg-[#f4f7f6]/30 transition-colors">
-                  <TableCell className="font-[family-name:var(--font-inter)] text-[14px] font-medium text-[#10201E]">{b.resource}</TableCell>
-                  <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#10201E]">{b.by}</TableCell>
-                  <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">12 Jul 2026</TableCell>
-                  <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">{b.start.replace('Today ', '')}–{b.end}</TableCell>
-                  <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">{calculateDuration(b.start, b.end)}</TableCell>
-                  <TableCell>
-                    <StatusBadge value={b.status} />
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="size-8 text-[#667572]" />}>
-                        <span className="sr-only">Open menu</span>
-                        <MoreHorizontal className="size-4" />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="font-[family-name:var(--font-inter)]">
-                        <DropdownMenuItem>View Booking</DropdownMenuItem>
-                        <DropdownMenuItem className="text-red-600">Cancel Booking</DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+              {upcomingBookings.length > 0 ? (
+                upcomingBookings.map((b) => (
+                  <TableRow key={b.id} className="h-16 border-b border-[#10201E]/5 hover:bg-[#f4f7f6]/30 transition-colors">
+                    <TableCell className="font-[family-name:var(--font-inter)] text-[14px] font-medium text-[#10201E]">{b.asset.name}</TableCell>
+                    <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#10201E]">{b.user.name}</TableCell>
+                    <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">{formatDate(b.startAt)}</TableCell>
+                    <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">
+                      {formatTime(b.startAt)}–{formatTime(b.endAt)}
+                    </TableCell>
+                    <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">
+                      {hoursBetween(new Date(b.startAt), new Date(b.endAt))}
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge value={b.status} />
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="size-8 text-[#667572]" />}>
+                          <span className="sr-only">Open menu</span>
+                          <MoreHorizontal className="size-4" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="font-[family-name:var(--font-inter)]">
+                          <DropdownMenuItem>View Booking</DropdownMenuItem>
+                          <DropdownMenuItem className="text-red-600">Cancel Booking</DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                ))
+              ) : (
+                <TableRow>
+                  <TableCell colSpan={7} className="h-24 text-center text-sm text-[#667572]">
+                    {loading ? "Loading…" : "No upcoming bookings"}
                   </TableCell>
                 </TableRow>
-              ))}
+              )}
             </TableBody>
           </Table>
         </div>
-
       </div>
     </div>
   );

@@ -3,18 +3,22 @@ import { authService } from "./auth.service.js";
 import { AppError } from "../../middleware/error.middleware.js";
 import { ZodError } from "zod";
 
+function zodNext(err: unknown, next: NextFunction) {
+  if (err instanceof ZodError) {
+    return next(
+      new AppError(400, err.errors[0]?.message ?? "Validation error", err.errors),
+    );
+  }
+  next(err);
+}
+
 export const authController = {
   async signup(req: Request, res: Response, next: NextFunction) {
     try {
       const result = await authService.signup(req.body);
       res.status(201).json(result);
     } catch (err) {
-      if (err instanceof ZodError) {
-        return next(
-          new AppError(400, err.errors[0]?.message ?? "Validation error", err.errors)
-        );
-      }
-      next(err);
+      zodNext(err, next);
     }
   },
 
@@ -23,18 +27,44 @@ export const authController = {
       const result = await authService.login(req.body);
       res.json(result);
     } catch (err) {
-      if (err instanceof ZodError) {
-        return next(
-          new AppError(400, err.errors[0]?.message ?? "Validation error", err.errors)
-        );
-      }
-      next(err);
+      zodNext(err, next);
     }
   },
 
-  async forgotPassword(_req: Request, res: Response) {
-    // Stub — always returns success to avoid email enumeration
-    res.json({ message: "If that email exists, a reset link has been sent." });
+  async verifyOtp(req: Request, res: Response, next: NextFunction) {
+    try {
+      const result = await authService.verifyOtp(req.body);
+      res.json(result);
+    } catch (err) {
+      zodNext(err, next);
+    }
+  },
+
+  async resendOtp(req: Request, res: Response, next: NextFunction) {
+    try {
+      const result = await authService.resendOtp(req.body);
+      res.json(result);
+    } catch (err) {
+      zodNext(err, next);
+    }
+  },
+
+  async forgotPassword(req: Request, res: Response, next: NextFunction) {
+    try {
+      const result = await authService.forgotPassword(req.body);
+      res.json(result);
+    } catch (err) {
+      zodNext(err, next);
+    }
+  },
+
+  async resetPassword(req: Request, res: Response, next: NextFunction) {
+    try {
+      const result = await authService.resetPassword(req.body);
+      res.json(result);
+    } catch (err) {
+      zodNext(err, next);
+    }
   },
 
   async me(req: Request, res: Response, next: NextFunction) {

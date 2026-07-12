@@ -4,14 +4,9 @@
 
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
 
-const data = [
-  { name: "Available", value: 84, color: "#14b8a6" },
-  { name: "Allocated", value: 128, color: "#0f766e" },
-  { name: "Maintenance", value: 29, color: "#f59e0b" },
-  { name: "Lost", value: 7, color: "#ef4444" },
-];
+type Slice = { name: string; value: number; color: string };
 
-const CustomTooltip = ({ active, payload }: { active?: boolean, payload?: any[], label?: string }) => {
+const CustomTooltip = ({ active, payload }: { active?: boolean, payload?: any[] }) => {
   if (active && payload && payload.length) {
     return (
       <div className="rounded-xl border border-[#10201E]/10 bg-white px-3 py-2 shadow-sm flex items-center gap-2">
@@ -25,7 +20,17 @@ const CustomTooltip = ({ active, payload }: { active?: boolean, payload?: any[],
   return null;
 };
 
-export function StatusDonut() {
+export function StatusDonut({ data = [] }: { data?: Slice[] }) {
+  const total = data.reduce((sum, d) => sum + d.value, 0);
+
+  if (data.length === 0) {
+    return (
+      <div className="flex h-[300px] items-center justify-center text-sm text-[#667572]">
+        No status data
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-[300px] w-full flex-col sm:flex-row items-center justify-center gap-8">
       <div className="relative h-[200px] w-[200px]">
@@ -50,7 +55,7 @@ export function StatusDonut() {
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
           <span className="font-[family-name:var(--font-jakarta)] text-[10px] font-semibold uppercase tracking-wider text-[#667572]">Total</span>
-          <span className="font-[family-name:var(--font-inter)] text-2xl font-bold text-[#10201E]">248</span>
+          <span className="font-[family-name:var(--font-inter)] text-2xl font-bold text-[#10201E]">{total}</span>
         </div>
       </div>
       
@@ -58,7 +63,7 @@ export function StatusDonut() {
         {data.map((item) => (
           <div key={item.name} className="flex items-center gap-3">
             <div className="size-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
-            <div className="flex w-32 justify-between">
+            <div className="flex w-40 justify-between">
               <span className="font-[family-name:var(--font-inter)] text-[13px] text-[#667572]">{item.name}</span>
               <span className="font-[family-name:var(--font-inter)] text-[13px] font-semibold text-[#10201E]">{item.value}</span>
             </div>

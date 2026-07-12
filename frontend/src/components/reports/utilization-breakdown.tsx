@@ -2,13 +2,17 @@
 
 import { cn } from "@/lib/utils";
 
-const data = [
-  { name: "ROOMS", pct: 78, color: "bg-[#0f766e]" },
-  { name: "VEHICLES", pct: 56, color: "bg-[#0B302A]" },
-  { name: "EQUIPMENT", pct: 68, color: "bg-[#14b8a6]" },
-];
+type Row = { name: string; pct: number; color: string };
 
-export function UtilizationBreakdown() {
+export function UtilizationBreakdown({ data = [] }: { data?: Row[] }) {
+  if (data.length === 0) {
+    return (
+      <div className="flex h-[200px] items-center justify-center text-sm text-[#667572]">
+        No utilization breakdown
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-5 pt-2">
       {data.map((item) => (
@@ -19,7 +23,6 @@ export function UtilizationBreakdown() {
           </div>
           
           <div className="flex h-3 w-full gap-0.5 overflow-hidden rounded-sm">
-            {/* We divide the bar into 20 blocks (5% each) for the blocky look requested in the spec */}
             {Array.from({ length: 20 }).map((_, i) => {
               const threshold = (i + 1) * 5;
               const isFilled = item.pct >= threshold || (item.pct > threshold - 5 && item.pct < threshold);

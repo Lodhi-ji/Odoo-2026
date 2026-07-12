@@ -1,65 +1,47 @@
 import { Router } from "express";
-import { stubHandler } from "../../shared/utils/stub.js";
+import { auditController } from "./audit.controller.js";
+import { authMiddleware } from "../../middleware/auth.middleware.js";
+import { requireRole } from "../../middleware/rbac.middleware.js";
 
 export const auditRouter = Router();
 
 auditRouter.get("/health", (_req, res) => {
-  res.json({ module: "audit", status: "skeleton" });
+  res.json({ module: "audit", status: "implemented" });
 });
 
-auditRouter.get("/", stubHandler("GET", "/api/audits"));
+auditRouter.get("/", authMiddleware, auditController.list);
 
 auditRouter.post(
   "/",
-  stubHandler("POST", "/api/audits", {
-    auth: "ADMIN | ASSET_MANAGER",
-    body: {
-      title: "string",
-      departmentId: "string?",
-      location: "string?",
-      startDate: "ISO",
-      endDate: "ISO",
-    },
-  }),
+  authMiddleware,
+  requireRole("ADMIN", "ASSET_MANAGER"),
+  auditController.create,
 );
 
-auditRouter.get(
-  "/:id",
-  stubHandler("GET", "/api/audits/:id", {
-    response: { cycle: "AuditCycle", auditors: [], lines: [] },
-  }),
-);
+auditRouter.get("/:id", authMiddleware, auditController.getById);
 
 auditRouter.post(
   "/:id/auditors",
-  stubHandler("POST", "/api/audits/:id/auditors", {
-    body: { userIds: "string[]" },
-  }),
+  authMiddleware,
+  requireRole("ADMIN", "ASSET_MANAGER"),
+  auditController.addAuditors,
 );
 
 auditRouter.patch(
   "/:id/lines/:lineId",
-  stubHandler("PATCH", "/api/audits/:id/lines/:lineId", {
-    body: { result: "VERIFIED|MISSING|DAMAGED", notes: "string?" },
-  }),
+  authMiddleware,
+  auditController.markLine,
 );
 
 auditRouter.get(
   "/:id/discrepancies",
-  stubHandler("GET", "/api/audits/:id/discrepancies", {
-    rules: ["derived query — not a writable table"],
-  }),
+  authMiddleware,
+  auditController.discrepancies,
 );
 
 auditRouter.post(
   "/:id/close",
-  stubHandler("POST", "/api/audits/:id/close", {
-    auth: "ADMIN | ASSET_MANAGER",
-    rules: [
-      "all lines must have result else 422",
-      "MISSING → asset LOST",
-      "DAMAGED → asset UNDER_MAINTENANCE",
-      "lock cycle",
-    ],
-  }),
+  authMiddleware,
+  requireRole("ADMIN", "ASSET_MANAGER"),
+  auditController.close,
 );

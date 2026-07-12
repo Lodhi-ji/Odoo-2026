@@ -1,48 +1,47 @@
 import { Router } from "express";
-import { stubHandler } from "../../shared/utils/stub.js";
+import { reportsController } from "./reports.controller.js";
+import { authMiddleware } from "../../middleware/auth.middleware.js";
+import { requireRole } from "../../middleware/rbac.middleware.js";
 
 export const reportsRouter = Router();
 
 reportsRouter.get("/health", (_req, res) => {
-  res.json({ module: "reports", status: "skeleton" });
+  res.json({ module: "reports", status: "implemented" });
 });
 
-reportsRouter.get(
-  "/dashboard",
-  stubHandler("GET", "/api/reports/dashboard", {
-    response: {
-      available: 0,
-      allocated: 0,
-      maintenanceToday: 0,
-      activeBookings: 0,
-      pendingTransfers: 0,
-      upcomingReturns: 0,
-      overdueReturns: 0,
-      overdueAllocations: [],
-    },
-    rules: ["role-scoped counts"],
-  }),
-);
+reportsRouter.get("/dashboard", authMiddleware, reportsController.dashboard);
 
 reportsRouter.get(
   "/utilization",
-  stubHandler("GET", "/api/reports/utilization"),
+  authMiddleware,
+  requireRole("ADMIN", "ASSET_MANAGER", "DEPARTMENT_HEAD"),
+  reportsController.utilization,
 );
+
 reportsRouter.get(
   "/maintenance-frequency",
-  stubHandler("GET", "/api/reports/maintenance-frequency"),
+  authMiddleware,
+  requireRole("ADMIN", "ASSET_MANAGER", "DEPARTMENT_HEAD"),
+  reportsController.maintenanceFrequency,
 );
+
 reportsRouter.get(
   "/department-allocation",
-  stubHandler("GET", "/api/reports/department-allocation"),
+  authMiddleware,
+  requireRole("ADMIN", "ASSET_MANAGER", "DEPARTMENT_HEAD"),
+  reportsController.departmentAllocation,
 );
+
 reportsRouter.get(
   "/booking-heatmap",
-  stubHandler("GET", "/api/reports/booking-heatmap"),
+  authMiddleware,
+  requireRole("ADMIN", "ASSET_MANAGER", "DEPARTMENT_HEAD"),
+  reportsController.bookingHeatmap,
 );
+
 reportsRouter.get(
   "/export.csv",
-  stubHandler("GET", "/api/reports/export.csv", {
-    query: { type: "utilization|maintenance|department" },
-  }),
+  authMiddleware,
+  requireRole("ADMIN", "ASSET_MANAGER", "DEPARTMENT_HEAD"),
+  reportsController.exportCsv,
 );

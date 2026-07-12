@@ -7,29 +7,45 @@ import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { RecentActivity } from "@/components/dashboard/recent-activity";
 
-// We'll fetch from the backend mock endpoints
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000/api";
+
 async function getDashboardData() {
-  const baseUrl = "http://localhost:5001/api/dashboard";
+  const baseUrl = `${API_URL}/dashboard`;
+  const empty = {
+    stats: {
+      available: 0,
+      allocated: 0,
+      maintenanceToday: 0,
+      activeBookings: 0,
+      pendingTransfers: 0,
+      upcomingReturns: 0,
+      overdueReturns: 0,
+    },
+    overdue: [] as unknown[],
+    activity: [] as unknown[],
+  };
+
   try {
+    // Fail fast if the API is down — don't block the page on a TCP timeout
+    const signal = AbortSignal.timeout(4000);
     const [statsRes, overdueRes, activityRes] = await Promise.all([
-      fetch(`${baseUrl}/stats`, { cache: "no-store" }),
-      fetch(`${baseUrl}/overdue-returns`, { cache: "no-store" }),
-      fetch(`${baseUrl}/activity`, { cache: "no-store" }),
+      fetch(`${baseUrl}/stats`, { cache: "no-store", signal }),
+      fetch(`${baseUrl}/overdue-returns`, { cache: "no-store", signal }),
+      fetch(`${baseUrl}/activity`, { cache: "no-store", signal }),
     ]);
 
-    const stats = await statsRes.json();
-    const overdue = await overdueRes.json();
-    const activity = await activityRes.json();
+    if (!statsRes.ok || !overdueRes.ok || !activityRes.ok) return empty;
+
+    const [stats, overdue, activity] = await Promise.all([
+      statsRes.json(),
+      overdueRes.json(),
+      activityRes.json(),
+    ]);
 
     return { stats, overdue, activity };
   } catch (error) {
     console.error("Error fetching dashboard data:", error);
-    // Fallback if backend is not reachable during dev
-    return {
-      stats: { available: 0, allocated: 0, maintenanceToday: 0, activeBookings: 0, pendingTransfers: 0, upcomingReturns: 0, overdueReturns: 0 },
-      overdue: [],
-      activity: [],
-    };
+    return empty;
   }
 }
 

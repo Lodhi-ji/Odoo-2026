@@ -18,7 +18,7 @@ interface RequestDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   request: any;
-  onStatusChange: (id: string, newStatus: string) => void;
+  onStatusChange: (id: string, newStatus: string) => void | Promise<void>;
 }
 
 export function RequestReviewDrawer({ open, onOpenChange, request, onStatusChange }: RequestDrawerProps) {
@@ -104,6 +104,19 @@ export function RequestReviewDrawer({ open, onOpenChange, request, onStatusChang
                   <DetailRow label="Transfer To" value="Neha Gupta" />
                   <DetailRow label="Destination Department" value="Engineering" />
                   <DetailRow label="Reason" value='"Employee reassigned to new project."' block />
+                </>
+              )}
+
+              {request.type === "ALLOCATION" && (
+                <>
+                  <DetailRow label="Asset" value={`${request.asset} (${request.assetId})`} />
+                  <DetailRow label="Needed from" value={request.neededFrom ? new Date(request.neededFrom).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) : "—"} />
+                  <DetailRow label="Return by" value={request.neededUntil ? new Date(request.neededUntil).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) : "—"} />
+                  <DetailRow label="Requester" value={request.requestedBy} />
+                  <DetailRow label="Department" value={request.department} />
+                  {request.reason ? (
+                    <DetailRow label="Reason" value={request.reason} block />
+                  ) : null}
                 </>
               )}
             </div>

@@ -1,82 +1,107 @@
 import { Router } from "express";
-import { stubHandler } from "../../shared/utils/stub.js";
+import { allocationController } from "./allocation.controller.js";
+import { authMiddleware } from "../../middleware/auth.middleware.js";
+import { requireRole } from "../../middleware/rbac.middleware.js";
 
 export const allocationRouter = Router();
 
 allocationRouter.get("/health", (_req, res) => {
-  res.json({ module: "allocation", status: "skeleton" });
+  res.json({ module: "allocation", status: "implemented" });
 });
 
-allocationRouter.get(
-  "/",
-  stubHandler("GET", "/api/allocations", {
-    query: { active: "boolean?", overdue: "boolean?", userId: "string?" },
-  }),
-);
+allocationRouter.get("/", authMiddleware, allocationController.list);
 
 allocationRouter.post(
   "/",
-  stubHandler("POST", "/api/allocations", {
-    body: {
-      assetId: "string",
-      holderType: "EMPLOYEE|DEPARTMENT",
-      userId: "string?",
-      departmentId: "string?",
-      expectedReturnDate: "ISO?",
-    },
-    errors: {
-      409: {
-        message: "Asset already allocated",
-        currentHolder: "name",
-        action: "transfer-request-available",
-      },
-    },
-    rules: ["partial unique index is final guard", "use transaction"],
-  }),
+  authMiddleware,
+  requireRole("ADMIN", "ASSET_MANAGER"),
+  allocationController.allocate,
 );
 
-allocationRouter.post(
-  "/:id/return",
-  stubHandler("POST", "/api/allocations/:id/return", {
-    body: { returnConditionNotes: "string?" },
-    rules: ["asset → AVAILABLE"],
-  }),
-);
-
+// Static paths before /:id
 allocationRouter.post(
   "/transfers",
-  stubHandler("POST", "/api/allocations/transfers", {
-    body: { assetId: "string", toUserId: "string", reason: "string?" },
-    status: "REQUESTED",
-  }),
+  authMiddleware,
+  allocationController.createTransfer,
 );
 
 allocationRouter.get(
   "/transfers",
-  stubHandler("GET", "/api/allocations/transfers", {
-    query: { status: "REQUESTED|APPROVED|REJECTED|COMPLETED?" },
-  }),
+  authMiddleware,
+  allocationController.listTransfers,
 );
 
 allocationRouter.post(
   "/transfers/:id/approve",
-  stubHandler("POST", "/api/allocations/transfers/:id/approve", {
-    auth: "ADMIN | ASSET_MANAGER | DEPARTMENT_HEAD (dept scope)",
-    rules: ["close old allocation", "create new", "status COMPLETED", "transaction"],
-  }),
+  authMiddleware,
+  requireRole("ADMIN", "ASSET_MANAGER", "DEPARTMENT_HEAD"),
+  allocationController.approveTransfer,
 );
 
 allocationRouter.post(
   "/transfers/:id/reject",
-  stubHandler("POST", "/api/allocations/transfers/:id/reject", {
-    auth: "ADMIN | ASSET_MANAGER | DEPARTMENT_HEAD",
-  }),
+  authMiddleware,
+  requireRole("ADMIN", "ASSET_MANAGER", "DEPARTMENT_HEAD"),
+  allocationController.rejectTransfer,
+);
+
+allocationRouter.get(
+  "/return-requests",
+  authMiddleware,
+  allocationController.listReturnRequests,
 );
 
 allocationRouter.post(
-  "/cron/overdue",
-  stubHandler("POST", "/api/allocations/cron/overdue", {
-    headers: { "x-cron-secret": "CRON_SECRET" },
-    rules: ["flag isOverdue", "emit notifications"],
-  }),
+  "/return-requests/:id/approve",
+  authMiddleware,
+  requireRole("ADMIN", "ASSET_MANAGER"),
+  allocationController.approveReturnRequest,
+);
+
+allocationRouter.post(
+  "/return-requests/:id/reject",
+  authMiddleware,
+  requireRole("ADMIN", "ASSET_MANAGER"),
+  allocationController.rejectReturnRequest,
+);
+
+allocationRouter.get(
+  "/asset-requests",
+  authMiddleware,
+  allocationController.listAllocationRequests,
+);
+
+allocationRouter.post(
+  "/asset-requests",
+  authMiddleware,
+  allocationController.createAllocationRequest,
+);
+
+allocationRouter.post(
+  "/asset-requests/:id/approve",
+  authMiddleware,
+  requireRole("ADMIN", "ASSET_MANAGER"),
+  allocationController.approveAllocationRequest,
+);
+
+allocationRouter.post(
+  "/asset-requests/:id/reject",
+  authMiddleware,
+  requireRole("ADMIN", "ASSET_MANAGER"),
+  allocationController.rejectAllocationRequest,
+);
+
+allocationRouter.post("/cron/overdue", allocationController.cronOverdue);
+
+allocationRouter.post(
+  "/:id/return-request",
+  authMiddleware,
+  allocationController.requestReturn,
+);
+
+allocationRouter.post(
+  "/:id/return",
+  authMiddleware,
+  requireRole("ADMIN", "ASSET_MANAGER"),
+  allocationController.returnAllocation,
 );
