@@ -236,9 +236,11 @@ export default function MaintenancePage() {
                                 <MoreHorizontal className="size-4" />
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="end" className="font-[family-name:var(--font-inter)]">
-                                <SheetTrigger render={<DropdownMenuItem className="w-full text-left cursor-pointer" />}>
-                                  View Request
-                                </SheetTrigger>
+                                <DropdownMenuItem className="w-full p-0">
+                                  <SheetTrigger className="flex h-full w-full cursor-pointer items-center justify-start px-2 py-1 text-left">
+                                    View Request
+                                  </SheetTrigger>
+                                </DropdownMenuItem>
                                 {m.status === "PENDING APPROVAL" && (
                                   <>
                                     <DropdownMenuItem>Approve Request</DropdownMenuItem>
