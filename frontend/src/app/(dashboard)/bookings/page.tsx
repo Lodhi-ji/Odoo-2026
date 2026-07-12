@@ -34,6 +34,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { mockBookings, mockKpis, mockAssets } from "@/lib/mock-data";
+import { useAuth } from "@/lib/auth";
 
 // Helper to parse "Today 09:00" to 9.0
 function parseTimeStr(timeStr: string) {
@@ -53,11 +54,18 @@ function calculateDuration(startStr: string, endStr: string) {
 }
 
 export default function BookingsPage() {
+  const { user } = useAuth();
+  const isEmployee = user?.role === "EMPLOYEE";
+
+  const displayedBookings = isEmployee 
+    ? mockBookings.filter(b => b.by === user.name)
+    : mockBookings;
+
   const stats = [
     { label: "Available Resources", value: 8 },
     { label: "Active Bookings", value: mockKpis.activeBookings },
     { label: "Bookings Today", value: 3 },
-    { label: "Upcoming Bookings", value: mockBookings.length },
+    { label: "Upcoming Bookings", value: displayedBookings.length },
   ];
 
   const timelineStartHour = 8;
@@ -137,18 +145,23 @@ export default function BookingsPage() {
         </Sheet>
       </div>
 
-      <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {stats.map((stat, i) => (
-          <div key={i} className="flex flex-col justify-center rounded-[14px] border border-[#10201E]/10 bg-white p-4 shadow-none">
-            <p className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.08em] text-[#667572]">
-              {stat.label}
-            </p>
-            <p className="mt-1.5 font-[family-name:var(--font-inter)] text-[28px] font-semibold tracking-tight text-[#10201E] leading-none">
-              {stat.value}
-            </p>
-          </div>
-        ))}
-      </div>
+      {!isEmployee && (
+        <div className="mt-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          {stats.map((stat) => (
+            <div
+              key={stat.label}
+              className="flex flex-col justify-center gap-1 rounded-2xl border border-[#10201E]/10 bg-white p-5 shadow-[0_2px_10px_rgba(0,0,0,0.02)]"
+            >
+              <span className="font-[family-name:var(--font-jakarta)] text-[11px] font-semibold uppercase tracking-[0.08em] text-[#667572]">
+                {stat.label}
+              </span>
+              <span className="font-[family-name:var(--font-inter)] text-[32px] font-semibold tracking-tight text-[#10201E]">
+                {stat.value}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* RESOURCE SCHEDULE WORKSPACE */}
       <div className="mt-12 flex flex-col">
@@ -215,7 +228,7 @@ export default function BookingsPage() {
 
               {/* Booking Blocks */}
               <div className="absolute inset-0 pt-4 pb-4">
-                {mockBookings.map((b, i) => {
+                {displayedBookings.map((b, i) => {
                   const s = parseTimeStr(b.start);
                   const e = parseTimeStr(b.end);
                   const sClamp = Math.max(timelineStartHour, Math.min(s, timelineEndHour));
@@ -315,7 +328,8 @@ export default function BookingsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {mockBookings.map((b, i) => (
+            {displayedBookings.length > 0 ? (
+              displayedBookings.map((b, i) => (
                 <TableRow key={i} className="h-16 border-b border-[#10201E]/5 hover:bg-[#f4f7f6]/30 transition-colors">
                   <TableCell className="font-[family-name:var(--font-inter)] text-[14px] font-medium text-[#10201E]">{b.resource}</TableCell>
                   <TableCell className="font-[family-name:var(--font-inter)] text-[14px] text-[#10201E]">{b.by}</TableCell>
@@ -338,7 +352,14 @@ export default function BookingsPage() {
                     </DropdownMenu>
                   </TableCell>
                 </TableRow>
-              ))}
+              ))
+            ) : (
+              <TableRow>
+                <TableCell colSpan={7} className="text-center py-6 font-[family-name:var(--font-inter)] text-[14px] text-[#667572]">
+                  No bookings found.
+                </TableCell>
+              </TableRow>
+            )}
             </TableBody>
           </Table>
         </div>

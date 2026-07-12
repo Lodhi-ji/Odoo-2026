@@ -161,6 +161,10 @@ export function AppSidebar() {
           const Icon = link.icon;
           const active =
             pathname === link.href || pathname.startsWith(link.href + "/");
+          const label = user?.role === "EMPLOYEE" && (link.label === "Assets" || link.label === "Requests" || link.label === "Bookings")
+            ? `My ${link.label}`
+            : link.label;
+
           return (
             <Link
               key={link.href}
@@ -179,7 +183,7 @@ export function AppSidebar() {
                     active ? "text-[#4DE3B1]" : "opacity-70"
                   )}
                 />
-                {link.label}
+                {label}
               </div>
               {link.badge && (
                 <div className="ml-auto flex items-center">
