@@ -13,6 +13,7 @@ import {
   BarChart3,
   Bell,
   LogOut,
+  Undo2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth, type Role } from "@/lib/auth";
@@ -57,6 +58,12 @@ const NAV_LINKS: NavLink[] = [
     href: "/bookings",
     label: "Bookings",
     icon: CalendarDays,
+    roles: ALL_ROLES,
+  },
+  {
+    href: "/return-requests",
+    label: "Return Requests",
+    icon: Undo2,
     roles: ALL_ROLES,
   },
   {
