@@ -84,7 +84,7 @@ export function EmployeeDashboard() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         
         {/* Book Resource */}
-        <Link href="/bookings/new" className="group flex flex-col justify-between rounded-2xl border border-[#10201E]/10 bg-white p-6 shadow-sm transition-all hover:border-[#0f766e]/30 hover:shadow-md hover:ring-1 hover:ring-[#0f766e]/30">
+        <Link href="/bookings" className="group flex flex-col justify-between rounded-2xl border border-[#10201E]/10 bg-white p-6 shadow-sm transition-all hover:border-[#0f766e]/30 hover:shadow-md hover:ring-1 hover:ring-[#0f766e]/30">
           <div className="flex flex-col gap-4">
             <div className="flex size-12 items-center justify-center rounded-full bg-[#f4f7f6] text-[#0f766e] transition-colors group-hover:bg-[#0f766e]/10">
               <Calendar className="size-6" />
