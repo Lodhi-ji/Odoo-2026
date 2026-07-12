@@ -6,11 +6,11 @@ export function PageHeader({
   description: string;
 }) {
   return (
-    <header className="mb-8">
-      <h1 className="font-[family-name:var(--font-display)] text-3xl tracking-tight text-[#0c1f24] md:text-4xl">
+    <header className="flex flex-col">
+      <h1 className="font-[family-name:var(--font-inter)] text-4xl font-bold tracking-tight text-[#10201E] md:text-[42px] lg:text-[46px]">
         {title}
       </h1>
-      <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-600 md:text-base">
+      <p className="mt-2 max-w-[500px] font-[family-name:var(--font-inter)] text-[15px] md:text-[16px] leading-relaxed text-[#667572]">
         {description}
       </p>
     </header>
