@@ -1,0 +1,61 @@
+# render.yaml — AssetFlow Backend (Render Infrastructure-as-Code)
+#
+# How to use:
+#   1. Push this file to GitHub.
+#   2. Go to https://render.com → New → Blueprint.
+#   3. Connect your GitHub repo. Render will auto-detect this file.
+#   4. Fill in the required environment variable secrets in the Render dashboard.
+#
+# This file only defines the BACKEND web service.
+# The FRONTEND is deployed separately on Vercel (see /DEPLOY.md).
+#
+# SAFE: This file lives at the project root and does NOT touch
+#       frontend/ or backend/ source files.
+
+services:
+  - type: web
+    name: assetflow-backend
+    runtime: node
+    region: singapore   # Closest free region to India
+
+    # ── Build Configuration ──────────────────────────────────────────────────
+    rootDir: backend
+    buildCommand: npm install && npm run build && npx prisma generate
+    startCommand: npm start
+
+    # ── Environment ──────────────────────────────────────────────────────────
+    envVars:
+      - key: NODE_ENV
+        value: production
+
+      # ⚠️  Set these in Render Dashboard → Environment (never commit real values)
+      - key: DATABASE_URL
+        sync: false       # Render will prompt you to enter this manually
+
+      - key: JWT_SECRET
+        generateValue: true   # Render auto-generates a 256-bit secret
+
+      - key: JWT_EXPIRES_IN
+        value: 7d
+
+      - key: FRONTEND_URL
+        sync: false       # Set to your Vercel frontend URL after first deploy
+                          # e.g. https://assetflow.vercel.app
+
+      - key: PORT
+        value: "10000"    # Render's default port for web services
+
+      # Optional — Cloudinary (for asset photo uploads)
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+
+    # ── Health Check ─────────────────────────────────────────────────────────
+    healthCheckPath: /api/health
+
+    # ── Auto-Deploy ──────────────────────────────────────────────────────────
+    # Render will redeploy automatically on every push to 'main'
+    autoDeploy: true
