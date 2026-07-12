@@ -151,7 +151,7 @@ export function EmployeeReturnItemsTab() {
       </div>
 
       {/* SEARCH & FILTER TOOLBAR */}
-      <div className="flex flex-col lg:flex-row gap-4 items-stretch bg-white p-4 rounded-xl border border-[#DDE3E1] shadow-sm">
+      <div className="flex flex-col lg:flex-row gap-3 items-stretch bg-white p-4 rounded-xl border border-[#DDE3E1] shadow-sm">
         <div className="relative flex-1 min-w-[320px] lg:min-w-[400px]">
           <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#667572]" />
           <Input
@@ -162,13 +162,14 @@ export function EmployeeReturnItemsTab() {
             onChange={e => setSearchQuery(e.target.value)}
           />
         </div>
-        <div className="w-full lg:w-[220px]">
+        <div className="w-full lg:w-[210px]">
           <Select value={categoryFilter} onValueChange={val => setCategoryFilter(val || "ALL")}>
             <SelectTrigger
               id="return-items-category"
               className={`h-11 bg-white border border-[#DDE3E1] rounded-lg text-[#10201E] text-[13px] ${inter}`}
             >
-              <SelectValue placeholder="All Categories" />
+              <span className={`text-[#667572] shrink-0 text-[13px] ${inter}`}>Category:&nbsp;</span>
+              <SelectValue placeholder="All" />
             </SelectTrigger>
             <SelectContent className={`${inter} text-[13px]`}>
               {categories.map(c => (
@@ -179,13 +180,14 @@ export function EmployeeReturnItemsTab() {
             </SelectContent>
           </Select>
         </div>
-        <div className="w-full lg:w-[230px]">
+        <div className="w-full lg:w-[210px]">
           <Select value={dateFilter} onValueChange={val => setDateFilter(val || "ALL")}>
             <SelectTrigger
               id="return-items-date-filter"
               className={`h-11 bg-white border border-[#DDE3E1] rounded-lg text-[#10201E] text-[13px] ${inter}`}
             >
-              <SelectValue placeholder="All Dates" />
+              <span className={`text-[#667572] shrink-0 text-[13px] ${inter}`}>Date:&nbsp;</span>
+              <SelectValue placeholder="All" />
             </SelectTrigger>
             <SelectContent className={`${inter} text-[13px]`}>
               {DATE_FILTERS.map(f => (
