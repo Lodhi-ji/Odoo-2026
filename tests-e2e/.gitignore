@@ -1,0 +1,6 @@
+# Playwright generated output — never commit these
+node_modules/
+test-results/
+playwright-report/
+.playwright/
+*.zip
