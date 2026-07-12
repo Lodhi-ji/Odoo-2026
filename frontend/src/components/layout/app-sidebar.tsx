@@ -42,7 +42,7 @@ const NAV_LINKS: NavLink[] = [
     href: "/requests",
     label: "Requests",
     icon: Inbox,
-    roles: ALL_ROLES,
+    roles: ["ADMIN", "ASSET_MANAGER", "DEPARTMENT_HEAD"], // EMPLOYEE uses Return Requests instead
     badge: (
       <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#f59e0b] font-[family-name:var(--font-inter)] text-[10px] font-bold text-white">
         7
@@ -65,7 +65,7 @@ const NAV_LINKS: NavLink[] = [
     href: "/allocations",
     label: "Allocations",
     icon: ArrowLeftRight,
-    roles: ALL_ROLES,
+    roles: ["ADMIN", "ASSET_MANAGER", "DEPARTMENT_HEAD"], // EMPLOYEE does not manage allocations
   },
   {
     href: "/bookings",
